@@ -442,11 +442,14 @@ private final class Popup: UIView {
         let width = max(key.width + 12, Self.width)
         let left = min(max(key.midX - width / 2, 0), all.width - width)
         UIView.performWithoutAnimation {
-            frame = CGRect(x: left, y: key.minY - Self.gap - Self.height, width: width, height: Self.height)
+            // Apple's reaches above the keyboard on the first row, but iOS cuts ours off there. So that one is lower:
+            // it hides the top of the key, down to just above its letter.
+            let top = key.minY - Self.gap - Self.height, fits = top >= 0
+            frame = CGRect(x: left, y: fits ? top : 0, width: width, height: fits ? Self.height : key.minY + 13)
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Self.corner).cgPath
             blur.frame = bounds
             label.text = text
-            label.frame = bounds.offsetBy(dx: 0, dy: -3.7)
+            label.frame = bounds.offsetBy(dx: 0, dy: fits ? -3.7 : -1)
             isHidden = false
         }
     }

@@ -244,10 +244,11 @@ final class Checks: XCTestCase {
         note("typed-cursor", typed)
         XCTAssertNotEqual(typed.last, "x", "Holding space should move the cursor")
 
-        if let letter = key("g") {
-            // A picture while the finger is down shows the big letter.
-            let done = expectation(description: "held")
-            DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) { self.shot("11-popup"); done.fulfill() }
+        // Pictures while the finger is down show the big letter, also on the first row and at its end.
+        for name in ["g", "y", "p"] {
+            guard let letter = key(name) else { continue }
+            let done = expectation(description: name)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) { self.shot("11-popup-\(name)"); done.fulfill() }
             letter.press(forDuration: 2.5)
             wait(for: [done], timeout: 5)
         }
