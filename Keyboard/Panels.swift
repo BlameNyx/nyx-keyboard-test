@@ -115,6 +115,7 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
         super.init(frame: .zero, collectionViewLayout: layout)
         backgroundColor = .clear
         showsVerticalScrollIndicator = false
+        topEdgeEffect.isHidden = true // iOS blurs the first row otherwise
         semanticContentAttribute = .forceLeftToRight
         register(Cell.self, forCellWithReuseIdentifier: "emoji")
         dataSource = self
@@ -123,7 +124,7 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
         groupButtons.semanticContentAttribute = .forceLeftToRight
         for (i, group) in groups.enumerated() {
             let button = UIButton(type: .custom)
-            button.setImage(UIImage(systemName: group.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
+            button.setImage(group.symbol.isEmpty ? .smiley(19) : UIImage(systemName: group.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
             button.accessibilityLabel = group.name
             button.addAction(UIAction { [weak self] _ in self?.jump(to: i) }, for: .touchUpInside)
             groupButtons.addArrangedSubview(button)
@@ -193,6 +194,7 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
 final class SnippetsPanel: UIScrollView {
     init(_ snippets: [Snippet], theme: Theme, pick: @escaping (Snippet) -> Void) {
         super.init(frame: .zero)
+        topEdgeEffect.isHidden = true
         let list = UIStackView()
         list.axis = .vertical
         list.spacing = 6

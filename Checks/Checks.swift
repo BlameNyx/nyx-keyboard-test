@@ -50,6 +50,13 @@ final class Checks: XCTestCase {
         tools()
     }
 
+    func testEmoji() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        emoji()
+    }
+
     func testFullAccess() {
         guard addKeyboard() else { return }
         guard open("Keyboard Test") else { return }
@@ -111,11 +118,6 @@ final class Checks: XCTestCase {
         app.buttons["answer"].tap(); wait(0.5)
         XCTAssertTrue(typed.contains("283.2"), typed)
 
-        tap("Emoji"); shot("22-emoji")
-        press("😂"); tap("Food"); shot("23-food"); press("🍕")
-        XCTAssertTrue(typed.contains("😂") && typed.contains("🍕"), typed)
-        tap("Emoji"); tap("Emoji"); shot("24-recent"); tap("Emoji")
-
         tap("Snippets"); shot("25-snippets")
         press("On my way, 10 minutes"); wait(0.5)
         XCTAssertTrue(typed.contains("On my way, 10 minutes"), typed)
@@ -126,6 +128,20 @@ final class Checks: XCTestCase {
             tap("Themes"); shot("3\(i)-theme")
         }
         note("typed-tools", typed)
+    }
+
+    /// By place, because the test goes through every emoji there is when it looks for one by name.
+    private func emoji() {
+        func touch(_ x: Double, _ y: Double) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+            wait(0.6)
+        }
+        tap("Emoji"); shot("22-emoji")
+        touch(397, 660); touch(319, 827); shot("23-group"); touch(84, 703)
+        shot("24-picked")
+        tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
+        note("typed-emoji", typed)
+        XCTAssertTrue(typed.hasPrefix("😂") && typed.count == 2, typed)
     }
 
     private func tap(_ button: String) {

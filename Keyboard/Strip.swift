@@ -11,13 +11,31 @@ enum Tool: CaseIterable {
         case .themes: "Themes"
         }
     }
-    var symbol: String {
-        switch self {
+    func icon(isOpen: Bool) -> UIImage? {
+        let name = switch self {
         case .bar: "moon"
-        case .emoji: "face.smiling"
+        case .emoji: ""
         case .snippets: "bolt"
         case .themes: "paintpalette"
         }
+        if self == .emoji { return .smiley(22) }
+        return UIImage(systemName: isOpen ? name + ".fill" : name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+    }
+}
+
+extension UIImage {
+    /// Apple's own smiley comes out as a solid white disc in a keyboard, so this one is drawn.
+    static func smiley(_ size: Double) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            let k = size / 24
+            let lines = UIBezierPath(ovalIn: CGRect(x: 3 * k, y: 3 * k, width: 18 * k, height: 18 * k))
+            lines.move(to: CGPoint(x: 8.2 * k, y: 14 * k))
+            lines.addCurve(to: CGPoint(x: 15.8 * k, y: 14 * k), controlPoint1: CGPoint(x: 9.8 * k, y: 17 * k), controlPoint2: CGPoint(x: 14.2 * k, y: 17 * k))
+            lines.lineWidth = 1.9 * k
+            lines.lineCapStyle = .round
+            lines.stroke()
+            for x in [9.0, 15] { UIBezierPath(ovalIn: CGRect(x: (x - 1.2) * k, y: 8.6 * k, width: 2.4 * k, height: 2.8 * k)).fill() }
+        }.withRenderingMode(.alwaysTemplate)
     }
 }
 
@@ -71,8 +89,7 @@ final class StripView: UIView {
             button.isHidden = isBar && tool != .bar
             button.setContentHuggingPriority(isBar ? .required : .defaultLow, for: .horizontal)
             let isOpen = tool == open
-            button.setImage(UIImage(systemName: isOpen ? tool.symbol + ".fill" : tool.symbol,
-                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)), for: .normal)
+            button.setImage(tool.icon(isOpen: isOpen), for: .normal)
             button.tintColor = isOpen ? theme.onAccent : theme.text
             button.backgroundColor = isOpen ? theme.accent : .clear
             button.layer.cornerRadius = theme.corner
