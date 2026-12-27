@@ -75,9 +75,9 @@ struct Shelf {
 }
 
 /// The switches in the app. They say "no" so that both are on until somebody touches them.
-let noSounds = "noSounds", noHaptics = "noHaptics"
+let noSounds = "noSounds", noHaptics = "noHaptics", noMotion = "noMotion"
 
-let fromApp = "from-app.txt", fromKeyboard = "from-keyboard.txt"
+let fromApp = "from-app.txt", fromKeyboard = "from-keyboard.txt", memoryUse = "memory.txt"
 
 /// What this copy got from the signing, for when the answer is no.
 func signingFacts(_ shelf: Shelf?) -> [String] {

@@ -82,6 +82,13 @@ final class StripView: UIView {
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
 
+    /// The icon jumps a little when its tool opens.
+    func hop(_ tool: Tool) {
+        guard let icon = buttons.first(where: { $0.tool == tool })?.button.imageView else { return }
+        icon.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.45, initialSpringVelocity: 6, options: .allowUserInteraction) { icon.transform = .identity }
+    }
+
     private func paint() {
         let isBar = open == .bar
         row.distribution = isBar ? .fill : .fillEqually

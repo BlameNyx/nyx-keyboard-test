@@ -27,6 +27,12 @@ final class KeysView: UIView {
     private var keys: [(key: Key, view: UIView)] = []
     private var held: [UITouch: Hold] = [:]
     private let popup = Popup()
+    /// Under the big letter and over the keys, for sparks.
+    let effects = UIView()
+    /// A finger landed on a key or slid to it.
+    var touched: (CGRect) -> Void = { _ in }
+    /// No pulse in Stage's lights.
+    var isStill = false { didSet { if isStill != oldValue, theme.hasLights { rebuild() } } }
     private var popupOwner: UITouch?
     private var erasing: Timer?
     private var spaceWait: Timer?
@@ -37,6 +43,9 @@ final class KeysView: UIView {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
+        effects.isUserInteractionEnabled = false
+        effects.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(effects)
         addSubview(popup)
         rebuild()
     }
@@ -55,7 +64,7 @@ final class KeysView: UIView {
             if theme.hasLights, case .type = key.job { addLight(to: view, at: key.frame.midX) }
             view.layer.cornerCurve = .continuous
             view.isUserInteractionEnabled = false
-            insertSubview(view, belowSubview: popup)
+            insertSubview(view, belowSubview: effects)
             return (key, view)
         }
         retitle()
@@ -82,13 +91,22 @@ final class KeysView: UIView {
     /// A colored line at the bottom of the key.
     private func addLight(to view: UIView, at x: Double) {
         let light = UIView()
-        light.backgroundColor = Theme.lights[min(Int(x / Apple.width * 10), 9)]
+        light.backgroundColor = Theme.light(at: x / Apple.width)
         light.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(light)
         NSLayoutConstraint.activate([
             light.leadingAnchor.constraint(equalTo: view.leadingAnchor), light.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             light.bottomAnchor.constraint(equalTo: view.bottomAnchor), light.heightAnchor.constraint(equalToConstant: 3),
         ])
+        guard !isStill else { return }
+        // They dim one after the other, like a chase from left to right.
+        let pulse = CAKeyframeAnimation(keyPath: "opacity")
+        pulse.values = [1, 0.3, 1]
+        pulse.duration = 2.4
+        pulse.timeOffset = 2.4 * (1 - x / Apple.width)
+        pulse.repeatCount = .infinity
+        pulse.isRemovedOnCompletion = false
+        light.layer.add(pulse, forKey: "pulse")
     }
 
     private func title(_ letter: String) -> String { page == .english && shift != .off ? letter.uppercased() : letter }
@@ -151,6 +169,7 @@ final class KeysView: UIView {
             keys[i].view.layer.removeAllAnimations()
             keys[i].view.backgroundColor = theme.pressed
         }
+        touched(keys[i].view.frame)
     }
 
     private func dim(_ i: Int, for touch: UITouch) {

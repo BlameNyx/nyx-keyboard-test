@@ -57,6 +57,13 @@ final class Checks: XCTestCase {
         emoji()
     }
 
+    func testThemes() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        themes()
+    }
+
     func testFullAccess() {
         guard addKeyboard() else { return }
         guard open("Keyboard Test") else { return }
@@ -150,26 +157,59 @@ final class Checks: XCTestCase {
         press("On my way, 10 minutes"); wait(0.5)
         XCTAssertTrue(typed.contains("On my way, 10 minutes"), typed)
 
-        for (i, theme) in ["Midnight Moon", "Clear Glass", "Stage", "Terminal", "Your own, tap for a new color", "Like Apple's"].enumerated() {
-            tap("Themes"); press(theme)
-            if i == 0 { shot("26-themes") }
-            tap("Themes"); shot("3\(i)-theme")
-        }
         note("typed-tools", typed)
     }
 
     /// By place, because the test goes through every emoji there is when it looks for one by name.
     private func emoji() {
-        func touch(_ x: Double, _ y: Double) {
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
-            wait(0.6)
-        }
+        func touch(_ x: Double, _ y: Double) { place(x, y).tap(); wait(0.6) }
         tap("Emoji"); shot("22-emoji")
         touch(397, 660); touch(180, 827); shot("23-group"); touch(84, 703)
         shot("24-picked")
         tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
         note("typed-emoji", typed)
         XCTAssertTrue(typed.hasPrefix("😂") && typed.count == 2, typed)
+    }
+
+    private func place(_ x: Double, _ y: Double) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    /// Puts every theme on and types with it. The film shows how they move.
+    private func themes() {
+        func openPanel() { place(371, 617).tap(); wait(0.8) }
+        func swipe(up: Bool) {
+            place(215, up ? 780 : 660).press(forDuration: 0.05, thenDragTo: place(215, up ? 640 : 800))
+            wait(0.8)
+        }
+        let top = 675.0, bottom = 759.0
+        let steps: [(name: String, x: Double, y: Double, swipe: Bool?)] = [
+            ("midnight", 215, top, nil), ("glass", 355, top, nil), ("stage", 75, bottom, nil), ("terminal", 215, bottom, nil), ("sea", 355, bottom, nil),
+            ("neon", 75, bottom, true), ("petals", 215, bottom, nil), ("own", 355, bottom, nil), ("apple", 75, top, false)]
+        for (i, step) in steps.enumerated() {
+            openPanel()
+            if i == 0 { shot("60-cards"); wait(2.5) } // the memory is noted after two seconds
+            if let up = step.swipe { swipe(up: up) }
+            if i == 5 { shot("61-more-cards") }
+            place(step.x, step.y).tap(); wait(1)
+            if step.name == "own" {
+                shot("62-colors")
+                place(100, 827).press(forDuration: 0.05, thenDragTo: place(290, 827)); wait(0.8); shot("63-other-color")
+            }
+            openPanel()
+            wait(0.4); shot("7\(i)-\(step.name)")
+            for x in [215.0, 257, 172, 299] { place(x, 715).tap() }
+            // Held, so the picture shows the big letter too.
+            let done = expectation(description: step.name)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { self.shot("8\(i)-\(step.name)-held"); done.fulfill() }
+            place(130, 715).press(forDuration: 1.2)
+            wait(for: [done], timeout: 6)
+        }
+        note("typed-themes", typed)
+        XCTAssertEqual(typed.count, steps.count * 5, "Every key counts, whatever moves behind it")
+        app.swipeDown(); app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast); wait(1.5)
+        let memory = app.staticTexts["memory"]
+        note("verdict-memory", memory.exists ? memory.label : "hidden")
     }
 
     private func tap(_ button: String) {

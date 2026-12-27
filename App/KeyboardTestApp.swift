@@ -13,6 +13,8 @@ struct TestScreen: View {
     @State private var text = ""
     @State private var sounds = true
     @State private var haptics = true
+    @State private var motion = true
+    @State private var memory = "not measured yet"
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -35,6 +37,7 @@ struct TestScreen: View {
                 Section("5. How the keys feel") {
                     Toggle("Sounds", isOn: isOn(noSounds, in: settings, $sounds))
                     Toggle("Haptics", isOn: isOn(noHaptics, in: settings, $haptics))
+                    Toggle("Theme animations", isOn: isOn(noMotion, in: settings, $motion))
                 }
             }
             if let shelf {
@@ -43,6 +46,7 @@ struct TestScreen: View {
                 }
             }
             Section("What the signing left us") {
+                Text("Keyboard memory: \(memory)").font(.footnote.monospaced()).accessibilityIdentifier("memory")
                 ForEach(signingFacts(shelf), id: \.self) { Text($0).font(.footnote.monospaced()).textSelection(.enabled) }
             }
         }
@@ -50,10 +54,12 @@ struct TestScreen: View {
             send()
             sounds = settings?.bool(forKey: noSounds) != true
             haptics = settings?.bool(forKey: noHaptics) != true
+            motion = settings?.bool(forKey: noMotion) != true
         }
         .task {
             while !Task.isCancelled {
                 answer = try? shelf?.read(fromKeyboard)
+                if let text = try? shelf?.read(memoryUse) { memory = text }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
