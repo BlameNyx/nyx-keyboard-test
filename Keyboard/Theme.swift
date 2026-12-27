@@ -17,6 +17,8 @@ struct Theme {
     /// A line around every key.
     var edge: UIColor?
     var isMono = false
+    /// The pop-up is see-through, and `popup` only tints it.
+    var blursPopup = false
     /// Stage: a colored light under every key, from red on the left to pink on the right.
     var hasLights = false
 
@@ -34,10 +36,10 @@ extension Theme {
     static let apple = Theme(
         id: "apple", name: "Like Apple's",
         key: .modes(light: .white, dark: UIColor(white: 1, alpha: 0.17)), function: .modes(light: .white, dark: UIColor(white: 1, alpha: 0.17)),
-        pressed: .modes(light: UIColor(white: 0.78, alpha: 1), dark: UIColor(white: 1, alpha: 0.36)), text: .label,
+        pressed: .modes(light: UIColor(white: 0.78, alpha: 1), dark: UIColor(white: 1, alpha: 0.34)), text: .label,
         accent: .systemBlue, onAccent: .white,
         panel: .modes(light: .white, dark: UIColor(white: 1, alpha: 0.12)), dim: .secondaryLabel,
-        popup: .modes(light: .white, dark: UIColor(white: 0.42, alpha: 1)), popupText: .label)
+        popup: .modes(light: .white, dark: UIColor(white: 1, alpha: 0.13)), popupText: .label, blursPopup: true)
 
     // The keys of the others are a little see-through, for what moves behind them.
 

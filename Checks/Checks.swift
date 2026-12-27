@@ -89,7 +89,7 @@ final class Checks: XCTestCase {
         shot("50-apple-rest")
         measure("apple")
         guard addKeyboard() else { return }
-        app.activate(); wait(1)
+        app.terminate(); app.launch(); wait(1) // The open field only knows the keyboards from before.
         openKeyboard()
         measure("ours")
     }
