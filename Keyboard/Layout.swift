@@ -6,10 +6,10 @@ enum Apple {
     static let width = 430.0
     static let side = 6.7, key = 36.0, step = 42.32
     static let row = 45.0, rowStep = 56.0
-    /// Above the first row, where Apple shows its suggestions.
-    static let strip = 52.0
+    /// Above the first row, where Apple shows its suggestions. Apple has 52 there, and iOS puts 17 of them above our view by itself.
+    static let strip = 35.0
     /// Under the last row. The globe and the microphone below that belong to iOS.
-    static let foot = 4.0
+    static let foot = 7.0
     static let height = strip + rowStep * 3 + row + foot
     static let corner = 8.5
 }
