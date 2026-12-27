@@ -255,9 +255,10 @@ final class Checks: XCTestCase {
 
     /// Opens a row in Settings, scrolling to it if it has to.
     private func open(_ name: String) -> Bool {
-        for _ in 0 ..< 8 {
+        for turn in 0 ..< 8 {
             let found = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.last(where: \.isHittable)
-            if let found { found.tap(); wait(2.5); return true }
+            // The search bar lies over the lowest rows and takes their taps, so those come up a bit first.
+            if let found, found.frame.maxY < settings.frame.height * 0.88 || turn > 5 { found.tap(); wait(2.5); return true }
             settings.swipeUp(velocity: .slow); wait(1.5)
         }
         note("no-\(name)", settings.debugDescription); shot("no-\(name)")
