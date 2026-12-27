@@ -170,6 +170,7 @@ final class KeysView: UIView {
             // In a view of its own, so that the sign can go grey without the key.
             let key = UIView(), sign = symbol(hebrew ? "return.right" : "return.left", "return")
             sign.isAccessibilityElement = false
+            sign.frame = key.bounds // it starts at the symbol's own size, and would end up off center
             sign.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             key.addSubview(sign)
             return named(key, "return")
