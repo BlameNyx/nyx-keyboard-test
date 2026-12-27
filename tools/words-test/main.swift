@@ -9,15 +9,24 @@ let english = speller("en"), hebrew = speller("he")
 func answer(_ typed: String) -> Speller.Answer { (typed.unicodeScalars.contains { $0.value > 0x590 } ? hebrew : english).answer(typed, own: ["yehonatan"]) }
 
 var wrong = 0
+struct Dice: RandomNumberGenerator { var seed: UInt64 = 7; mutating func next() -> UInt64 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return seed ^ (seed >> 31) } }
+var dice = Dice()
 for line in try String(contentsOfFile: "\(folder)/tools/words-test/cases.txt", encoding: .utf8).split(separator: "\n") {
     let parts = line.split(separator: " ").map(String.init), result = answer(parts[0]), got = result.fix ?? parts[0]
     if got != parts.last! { wrong += 1; print("WRONG \(parts[0]) became \(got), not \(parts.last!)") }
 }
 
+// Whatever gets typed, it may not crash: every length, with doubles, quotes and glued letters.
+let start = Date()
+for (speller, letters) in [(english, "etaoinshrq'"), (hebrew, "והבלמשכאיםץ'\"")] {
+    for letter in letters { _ = speller.answer(String(letter)); _ = speller.answer(String(letter), own: [String(letter)]) }
+    for length in 1 ... 30 { for _ in 0 ..< 12 { _ = speller.answer(String((0 ..< length).map { _ in letters.randomElement(using: &dice)! })) } }
+}
+if english.answer("tomo") != Speller.Answer(fix: nil, others: english.answer("tomo").others) || english.answer("tomo").others.first != "tomorrow" { wrong += 1; print("WRONG tomo:", english.answer("tomo")) }
+print("Odd words done in \(Int(Date().timeIntervalSince(start))) s")
+
 // Common words must stay, and the same words with one slip of the finger should come back.
 let slips: [String: [String]] = ["en": ["qwertyuiop", "asdfghjkl", "zxcvbnm"], "he": ["קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ"]]
-struct Dice: RandomNumberGenerator { var seed: UInt64 = 7; mutating func next() -> UInt64 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return seed ^ (seed >> 31) } }
-var dice = Dice()
 for (language, speller) in [("en", english), ("he", hebrew)] {
     var words: [String] = []
     let lexicon = Lexicon(language, file: URL(fileURLWithPath: "\(folder)/Keyboard/Words/\(language).words"))!
