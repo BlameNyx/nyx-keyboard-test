@@ -11,6 +11,8 @@ struct TestScreen: View {
     @State private var problem: String?
     @State private var answer: String?
     @State private var text = ""
+    @State private var sounds = true
+    @State private var haptics = true
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -29,17 +31,34 @@ struct TestScreen: View {
             Section("4. Did the keyboard answer?") {
                 Text(verdict).bold().accessibilityIdentifier("verdict")
             }
+            if let settings {
+                Section("5. How the keys feel") {
+                    Toggle("Sounds", isOn: isOn(noSounds, in: settings, $sounds))
+                    Toggle("Haptics", isOn: isOn(noHaptics, in: settings, $haptics))
+                }
+            }
             Section("What the signing left us") {
                 ForEach(signingFacts(shelf), id: \.self) { Text($0).font(.footnote.monospaced()).textSelection(.enabled) }
             }
         }
-        .onAppear(perform: send)
+        .onAppear {
+            send()
+            sounds = settings?.bool(forKey: noSounds) != true
+            haptics = settings?.bool(forKey: noHaptics) != true
+        }
         .task {
             while !Task.isCancelled {
                 answer = try? shelf?.read(fromKeyboard)
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    private var settings: UserDefaults? { shelf.flatMap { UserDefaults(suiteName: $0.group) } }
+
+    /// The keyboard reads these the next time it opens.
+    private func isOn(_ no: String, in settings: UserDefaults, _ state: Binding<Bool>) -> Binding<Bool> {
+        Binding { state.wrappedValue } set: { state.wrappedValue = $0; settings.set(!$0, forKey: no) }
     }
 
     private var verdict: String {

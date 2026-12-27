@@ -1,32 +1,49 @@
 import UIKit
 
 /// Draws the keys and turns touches into them. A touch between two keys goes to the nearest one, so there are no dead gaps.
-final class KeysView: UIView, UIInputViewAudioFeedback {
+/// Letters count when the finger lifts, so it can still slide to the right one. Shift, delete and 123 count when it lands.
+final class KeysView: UIView {
+    enum Shift { case off, on, locked }
+
     var page = Page.english { didSet { if page != oldValue { rebuild() } } }
     /// The language that the language key and the space bar speak of. On the numbers page it is the one to go back to.
-    var language = Page.english { didSet { if language != oldValue { rebuild() } } }
-    var isShifted = false { didSet { if isShifted != oldValue { rebuild() } } }
+    var language = Page.english
+    var shift = Shift.off { didSet { if shift != oldValue { retitle() } } }
     var press: (Key.Job) -> Void = { _ in }
+    /// Holding delete: true once whole words should go.
+    var erase: (Bool) -> Void = { _ in }
+    /// Holding space: how many letters to the right on screen.
+    var slide: (Int) -> Void = { _ in }
+    var feel: Feel?
+
+    private struct Hold {
+        var index: Int
+        /// The key already did its work when the finger landed. Only sliding to another one does more.
+        var done: Bool
+        var isFromNumbersKey = false
+    }
 
     private var keys: [(key: Key, view: UIView)] = []
-    private var held: [UITouch: Int] = [:]
-    private var repeating: Timer?
-    private var hasDeleted = false
-
-    var enableInputClicksWhenVisible: Bool { true }
+    private var held: [UITouch: Hold] = [:]
+    private let popup = Popup()
+    private var popupOwner: UITouch?
+    private var erasing: Timer?
+    private var spaceWait: Timer?
+    /// The finger that moves the cursor, and where it last moved it.
+    private var trackpad: (touch: UITouch, x: Double)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
+        addSubview(popup)
         rebuild()
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
 
     private func rebuild() {
-        stopRepeating()
-        held = [:]
+        letGo()
         keys.forEach { $0.view.removeFromSuperview() }
         keys = page.keys.map { key in
             let view = face(key.job)
@@ -34,9 +51,10 @@ final class KeysView: UIView, UIInputViewAudioFeedback {
             view.layer.cornerRadius = Apple.corner
             view.layer.cornerCurve = .continuous
             view.isUserInteractionEnabled = false
-            addSubview(view)
+            insertSubview(view, belowSubview: popup)
             return (key, view)
         }
+        retitle()
         setNeedsLayout()
     }
 
@@ -53,31 +71,47 @@ final class KeysView: UIView, UIInputViewAudioFeedback {
     private static let fill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.17) : .white }
     private static let pressed = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.36) : UIColor(white: 0.78, alpha: 1) }
 
+    private func title(_ letter: String) -> String { page == .english && shift != .off ? letter.uppercased() : letter }
+
+    /// Shift only changes what the keys say, so they stay where they are.
+    private func retitle() {
+        for (key, view) in keys {
+            if case .type(let letter) = key.job, let label = view as? UILabel { label.text = title(letter) }
+            if key.job == .shift, let image = view as? UIImageView {
+                image.image = Self.symbol([.off: "shift", .on: "shift.fill", .locked: "capslock.fill"][shift]!)
+            }
+        }
+    }
+
+    private static func symbol(_ name: String) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19))
+    }
+
     private func face(_ job: Key.Job) -> UIView {
+        func named(_ view: UIView, _ name: String) -> UIView {
+            view.isAccessibilityElement = true
+            view.accessibilityLabel = name
+            view.accessibilityTraits = .keyboardKey
+            return view
+        }
         func text(_ text: String, _ size: Double, _ name: String? = nil) -> UIView {
             let label = UILabel()
             label.text = text
             label.font = .systemFont(ofSize: size)
             label.textAlignment = .center
             label.clipsToBounds = true
-            label.isAccessibilityElement = true
-            label.accessibilityLabel = name ?? text
-            label.accessibilityTraits = .keyboardKey
-            return label
+            return named(label, name ?? text)
         }
         func symbol(_ symbol: String, _ name: String) -> UIView {
-            let image = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19)))
+            let image = UIImageView(image: Self.symbol(symbol))
             image.contentMode = .center
             image.tintColor = .label
-            image.isAccessibilityElement = true
-            image.accessibilityLabel = name
-            image.accessibilityTraits = .keyboardKey
-            return image
+            return named(image, name)
         }
         let hebrew = language == .hebrew
         switch job {
-        case .type(let letter): return text(isShifted ? letter.uppercased() : letter, 23)
-        case .shift: return symbol(isShifted ? "shift.fill" : "shift", "shift")
+        case .type(let letter): return text(letter, 23)
+        case .shift: return symbol("shift", "shift")
         case .delete: return symbol(hebrew ? "delete.right" : "delete.left", "delete")
         case .numbers: return text("123", 18)
         case .letters: return text(hebrew ? "אבג" : "ABC", 18)
@@ -85,6 +119,23 @@ final class KeysView: UIView, UIInputViewAudioFeedback {
         case .space: return text(hebrew ? "עברית" : "English", 17, "space")
         case .enter: return symbol(hebrew ? "return.right" : "return.left", "return")
         }
+    }
+
+    /// Down at once, up with a short fade, like Apple's.
+    private func light(_ i: Int, for touch: UITouch) {
+        if case .type(let letter) = keys[i].key.job {
+            popupOwner = touch
+            popup.show(title(letter), over: keys[i].view.frame, in: bounds)
+        } else {
+            keys[i].view.layer.removeAllAnimations()
+            keys[i].view.backgroundColor = Self.pressed
+        }
+    }
+
+    private func dim(_ i: Int, for touch: UITouch) {
+        if popupOwner === touch { popupOwner = nil; popup.hide() }
+        guard keys.indices.contains(i), keys[i].view.backgroundColor != Self.fill else { return }
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) { [view = keys[i].view] in view.backgroundColor = Self.fill }
     }
 
     // MARK: Touches
@@ -98,59 +149,179 @@ final class KeysView: UIView, UIInputViewAudioFeedback {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        guard trackpad == nil else { return }
+        for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
             // Fast typing: the next finger lands before the last one lifts. The last one counts first.
-            for earlier in Array(held.keys) { finish(earlier) }
+            for earlier in Array(held.keys) where held[earlier]?.done == false { finish(earlier) }
             guard let i = nearest(touch.location(in: self)) else { continue }
-            held[touch] = i
-            keys[i].view.backgroundColor = Self.pressed
-            UIDevice.current.playInputClick()
-            if keys[i].key.job == .delete { startRepeating() }
+            let job = keys[i].key.job
+            switch job {
+            case .type: feel?.key(.letter)
+            case .delete: feel?.key(.delete)
+            default: feel?.key(.other)
+            }
+            held[touch] = Hold(index: i, done: false)
+            light(i, for: touch)
+            switch job {
+            case .shift:
+                held[touch]?.done = true
+                press(job)
+            case .delete:
+                held[touch]?.done = true
+                erase(false)
+                startErasing()
+            case .numbers, .letters:
+                press(job) // Makes new keys, so this finger has to be put on one of them again.
+                if let new = nearest(touch.location(in: self)) {
+                    held[touch] = Hold(index: new, done: true, isFromNumbersKey: job == .numbers)
+                    light(new, for: touch)
+                }
+            case .space: waitForTrackpad(touch)
+            default: break
+            }
         }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
-            guard let old = held[touch], keys[old].key.job != .delete,
-                  let new = nearest(touch.location(in: self)), new != old, keys[new].key.job != .delete else { continue }
-            keys[old].view.backgroundColor = Self.fill
-            keys[new].view.backgroundColor = Self.pressed
-            held[touch] = new
+            let point = touch.location(in: self)
+            if let pad = trackpad, pad.touch === touch {
+                let steps = Int((point.x - pad.x) / 9)
+                if steps != 0 {
+                    trackpad?.x += Double(steps) * 9
+                    slide(steps)
+                }
+                continue
+            }
+            guard let hold = held[touch], keys[hold.index].key.job != .delete,
+                  let new = nearest(point), new != hold.index, keys[new].key.job != .delete else { continue }
+            // A finger rolls a little while it types. Only a real move goes to the next key.
+            guard !keys[hold.index].view.frame.insetBy(dx: -5, dy: -7).contains(point) else { continue }
+            spaceWait?.invalidate()
+            dim(hold.index, for: touch)
+            held[touch]?.index = new
+            held[touch]?.done = false
+            light(new, for: touch)
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { touches.forEach(finish) }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        stopRepeating()
-        for touch in touches { if let i = held.removeValue(forKey: touch) { keys[i].view.backgroundColor = Self.fill } }
+        for touch in touches {
+            if trackpad?.touch === touch { endTrackpad() }
+            if let hold = held.removeValue(forKey: touch) { dim(hold.index, for: touch) }
+        }
+        stopErasing()
+        spaceWait?.invalidate()
     }
 
     private func finish(_ touch: UITouch) {
-        guard let i = held.removeValue(forKey: touch) else { return }
-        let job = keys[i].key.job
-        keys[i].view.backgroundColor = Self.fill
-        if job == .delete {
-            stopRepeating()
-            if hasDeleted { return }
-        }
+        if trackpad?.touch === touch { endTrackpad(); return }
+        guard let hold = held.removeValue(forKey: touch) else { return }
+        let job = keys[hold.index].key.job
+        dim(hold.index, for: touch)
+        if job == .delete { stopErasing() }
+        if job == .space { spaceWait?.invalidate() }
+        guard !hold.done else { return }
         press(job)
+        // From 123 straight to a sign, and back to the letters.
+        if hold.isFromNumbersKey, case .type = job { press(.letters) }
     }
 
-    /// Holding delete keeps deleting, after a short wait.
-    private func startRepeating() {
-        stopRepeating()
-        hasDeleted = false
-        repeating = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-            self?.repeating = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] _ in
-                self?.hasDeleted = true
-                self?.press(.delete)
+    /// Forgets every finger, for when the keys under them change.
+    private func letGo() {
+        stopErasing()
+        spaceWait?.invalidate()
+        if trackpad != nil { endTrackpad() }
+        held = [:]
+        popupOwner = nil
+        popup.hide()
+    }
+
+    // MARK: Holding
+
+    /// In `common`, so that it goes on while something scrolls.
+    private func timer(_ seconds: Double, repeats: Bool = false, _ work: @escaping () -> Void) -> Timer {
+        let timer = Timer(timeInterval: seconds, repeats: repeats) { _ in work() }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    /// Letter by letter at first, and word by word after two seconds.
+    private func startErasing() {
+        stopErasing()
+        erasing = timer(0.5) { [weak self] in
+            var count = 0
+            self?.erasing = self?.timer(0.1, repeats: true) { [weak self] in
+                count += 1
+                let words = count > 20
+                if words, count % 3 != 0 { return }
+                self?.feel?.key(.delete)
+                self?.erase(words)
             }
         }
     }
 
-    private func stopRepeating() {
-        repeating?.invalidate()
-        repeating = nil
+    private func stopErasing() {
+        erasing?.invalidate()
+        erasing = nil
     }
+
+    private func waitForTrackpad(_ touch: UITouch) {
+        spaceWait?.invalidate()
+        spaceWait = timer(0.4) { [weak self] in
+            guard let self, let hold = held.removeValue(forKey: touch) else { return }
+            dim(hold.index, for: touch)
+            trackpad = (touch, touch.location(in: self).x)
+            feel?.bump()
+            fade(to: 0.25)
+        }
+    }
+
+    private func endTrackpad() {
+        trackpad = nil
+        fade(to: 1)
+    }
+
+    private func fade(to alpha: Double) {
+        UIView.animate(withDuration: 0.15) { for (_, view) in self.keys { view.alpha = alpha } }
+    }
+}
+
+/// The big letter above the finger.
+private final class Popup: UIView {
+    private let label = UILabel()
+
+    init() {
+        super.init(frame: .zero)
+        isHidden = true
+        isUserInteractionEnabled = false
+        backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.42, alpha: 1) : .white }
+        layer.cornerRadius = 11
+        layer.cornerCurve = .continuous
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 5
+        layer.shadowOffset = CGSize(width: 0, height: 1)
+        label.textAlignment = .center
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    /// Covers the key and reaches up from it. iOS cuts off anything above the keyboard, so on the first row it is shorter.
+    func show(_ text: String, over key: CGRect, in all: CGRect) {
+        let top = max(key.minY - 56, 1), width = key.width + 18
+        let left = min(max(key.midX - width / 2, 2), all.width - width - 2)
+        UIView.performWithoutAnimation {
+            frame = CGRect(x: left, y: top, width: width, height: key.maxY - top)
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 11).cgPath
+            label.text = text
+            label.font = .systemFont(ofSize: 36)
+            label.frame = CGRect(x: 0, y: 2, width: width, height: 48)
+            isHidden = false
+        }
+    }
+
+    func hide() { isHidden = true }
 }

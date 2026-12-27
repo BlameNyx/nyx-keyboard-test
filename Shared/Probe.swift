@@ -74,6 +74,9 @@ struct Shelf {
     func write(_ text: String, _ name: String) throws { try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8) }
 }
 
+/// The switches in the app. They say "no" so that both are on until somebody touches them.
+let noSounds = "noSounds", noHaptics = "noHaptics"
+
 let fromApp = "from-app.txt", fromKeyboard = "from-keyboard.txt"
 
 /// What this copy got from the signing, for when the answer is no.

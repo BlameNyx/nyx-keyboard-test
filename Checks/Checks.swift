@@ -66,7 +66,49 @@ final class Checks: XCTestCase {
         press("123"); wait(0.7); shot("08-numbers")
         let strip = app.buttons["strip"]
         if strip.exists { strip.tap(); wait(0.7); shot("09-details"); strip.tap() }
-        note("typed", app.textFields["field"].value as? String ?? "")
+        note("typed", typed)
+        habits()
+    }
+
+    private var typed: String { app.textFields["field"].value as? String ?? "" }
+
+    private func key(_ name: String) -> XCUIElement? {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", name)).allElementsBoundByIndex.last(where: \.isHittable)
+    }
+
+    /// The small things that Apple's keyboard does by itself.
+    private func habits() {
+        press("אבג"); press("language")
+        key("delete")?.press(forDuration: 5)
+        wait(0.5); note("typed-erased", typed == "Tap here" ? "empty" : typed)
+        XCTAssertEqual(typed, "Tap here", "Holding delete should empty the field")
+
+        press("o"); press("k")
+        if let space = key("space") { space.doubleTap() }
+        wait(0.3); press("s"); press("o")
+        note("typed-period", typed)
+        XCTAssertEqual(typed, "Ok. So")
+
+        if let shift = key("shift") { shift.doubleTap() }
+        wait(0.3); shot("10-caps-lock"); press("a"); press("b")
+        XCTAssertEqual(typed, "Ok. SoAB", "Double tap on shift should lock it")
+        press("shift")
+
+        if let space = key("space") {
+            let from = space.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+            from.press(forDuration: 0.8, thenDragTo: from.withOffset(CGVector(dx: -40, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        wait(0.3); press("x")
+        note("typed-cursor", typed)
+        XCTAssertNotEqual(typed.last, "x", "Holding space should move the cursor")
+
+        if let letter = key("g") {
+            // A picture while the finger is down shows the big letter.
+            let done = expectation(description: "held")
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) { self.shot("11-popup"); done.fulfill() }
+            letter.press(forDuration: 2.5)
+            wait(for: [done], timeout: 5)
+        }
     }
 
     /// Opens a row in Settings, scrolling to it if it has to.
