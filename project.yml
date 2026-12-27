@@ -43,6 +43,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.yhirsh.keyboardtest.keyboard
         TARGETED_DEVICE_FAMILY: "1" # here, because XcodeGen gives every target the iPad too
         CODE_SIGN_ENTITLEMENTS: Keyboard/Keyboard.entitlements
+        SWIFT_OPTIMIZATION_LEVEL: "-O" # in the tests too: looking up a word goes past all of them
         APPLICATION_EXTENSION_API_ONLY: "YES"
     info:
       path: Keyboard/Info.plist

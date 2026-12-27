@@ -14,6 +14,7 @@ struct TestScreen: View {
     @State private var sounds = true
     @State private var haptics = true
     @State private var motion = true
+    @State private var fixes = true
     @State private var kind = vibrations[0]
     @State private var memory = "not measured yet"
     @Environment(\.openURL) private var openURL
@@ -42,6 +43,7 @@ struct TestScreen: View {
                         ForEach(vibrations, id: \.self) { Text($0) }
                     }
                     .disabled(!haptics)
+                    Toggle("Autocorrect and suggestions", isOn: isOn(noFixes, in: settings, $fixes))
                     Toggle("Theme animations", isOn: isOn(noMotion, in: settings, $motion))
                 }
             }
@@ -49,6 +51,10 @@ struct TestScreen: View {
                 Section("6. What the keyboard's snippets button puts in") {
                     NavigationLink("Snippets") { SnippetsScreen(shelf: shelf) }
                 }
+            }
+            Section("Word lists") {
+                Text("Common words from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, changed for this keyboard and shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with data from OpenSubtitles, SUBTLEX, Wikipedia, Google Books and others. English spelling from SCOWL by Kevin Atkinson.")
+                    .font(.footnote)
             }
             Section("What the signing left us") {
                 Text("Keyboard memory: \(memory)").font(.footnote.monospaced()).accessibilityIdentifier("memory")
@@ -60,6 +66,7 @@ struct TestScreen: View {
             sounds = settings?.bool(forKey: noSounds) != true
             haptics = settings?.bool(forKey: noHaptics) != true
             kind = settings?.string(forKey: vibration) ?? vibrations[0]
+            fixes = settings?.bool(forKey: noFixes) != true
             motion = settings?.bool(forKey: noMotion) != true
         }
         .task {
