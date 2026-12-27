@@ -43,6 +43,39 @@ final class Checks: XCTestCase {
         note("verdict-off", verdict)
     }
 
+    func testWords() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        func write(_ text: String) { for letter in text { press(letter == " " ? "space" : String(letter)) } }
+        func offers() -> String { (0 ..< 3).map { app.buttons["offer\($0)"] }.map { $0.exists ? $0.label : "-" }.joined(separator: " | ") }
+
+        write("teh"); wait(0.4); shot("30-teh"); note("typed-offers-teh", offers())
+        XCTAssertEqual(app.buttons["offer1"].label, "the".capitalized)
+        write(" "); XCTAssertEqual(typed, "The ")
+        wait(1); shot("31-undo"); tap("undo"); XCTAssertEqual(typed, "Teh ")
+        // It was put back once, so now it stays.
+        write("teh dont "); XCTAssertEqual(typed, "Teh teh don't ")
+
+        write("tomo"); wait(0.4); shot("32-tomo"); note("typed-offers-tomo", offers())
+        app.buttons["offer1"].tap(); wait(0.4); XCTAssertEqual(typed, "Teh teh don't tomorrow ")
+        write(" "); XCTAssertEqual(typed, "Teh teh don't tomorrow ", "The space after a picked word is there already")
+
+        // In the middle of a word the tools are one tap away.
+        write("wor"); tap("Tools"); XCTAssertTrue(app.buttons["Snippets"].isHittable); shot("33-tools")
+        write("d ")
+
+        press("language"); write("שלןם"); wait(0.4); shot("34-hebrew"); note("typed-offers-hebrew", offers())
+        write(" "); XCTAssertEqual(typed, "Teh teh don't tomorrow word שלום ")
+        // Erasing a fix and typing it the same way again says no to it.
+        write("תןדה "); for _ in 0 ..< 5 { press("delete") }
+        write("תןדה "); XCTAssertTrue(typed.hasSuffix("שלום תןדה "), typed)
+        // As fast as it goes: nothing may get lost or fixed halfway.
+        press("language")
+        for name in ["a", "n", "d", "space"] { key(name)?.tap() }
+        note("typed-words", typed); XCTAssertTrue(typed.hasSuffix(" and "), typed)
+    }
+
     func testTools() {
         guard addKeyboard() else { return }
         app.activate(); wait(1)
@@ -177,7 +210,10 @@ final class Checks: XCTestCase {
 
     /// Puts every theme on and types with it. The film shows how they move.
     private func themes() {
-        func openPanel() { place(371, 617).tap(); wait(0.8) }
+        func openPanel() {
+            if app.buttons["Tools"].exists { app.buttons["Tools"].tap(); wait(0.3) } // after letters the words are there
+            place(371, 617).tap(); wait(0.8)
+        }
         func swipe(up: Bool) {
             place(215, up ? 780 : 660).press(forDuration: 0.05, thenDragTo: place(215, up ? 640 : 800))
             wait(0.8)

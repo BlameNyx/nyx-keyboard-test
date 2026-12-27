@@ -48,10 +48,28 @@ final class StripView: UIView {
     var choose: (Tool) -> Void = { _ in }
     var takeAnswer: () -> Void = {}
 
+    /// While a word is typed, what's offered for it stands where the tools are. Nil brings the tools back.
+    var offers: [Offer]? { didSet { if offers != oldValue { showOffers() } } }
+    /// The word that was just fixed, next to the tools, to put it back.
+    var undo: String? { didSet { if undo != oldValue { showOffers() } } }
+    var take: (Offer) -> Void = { _ in }
+    var takeBack: () -> Void = {}
+
+    struct Offer: Equatable {
+        enum Kind { case typed, fix, other }
+        let text: String, kind: Kind
+    }
+
     private let buttons = Tool.allCases.map { tool in (tool: tool, button: UIButton(type: .custom)) }
     private let line = UILabel()
     private let answer = UIButton(type: .custom)
     private let row = UIStackView()
+    private let back = UIButton(type: .custom)
+    private let words = UIStackView()
+    /// Next to the words, for a tool in the middle of one.
+    private let more = UIButton(type: .custom)
+    private let offerRow = UIStackView()
+    private var slots: [UIButton] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -76,6 +94,34 @@ final class StripView: UIView {
         answer.addAction(UIAction { [weak self] _ in self?.takeAnswer() }, for: .touchUpInside)
         row.addArrangedSubview(line)
         row.addArrangedSubview(answer)
+        back.accessibilityIdentifier = "undo"
+        back.addAction(UIAction { [weak self] _ in self?.takeBack() }, for: .touchUpInside)
+        row.addArrangedSubview(back)
+        words.distribution = .fillEqually
+        words.spacing = 4
+        more.accessibilityLabel = "Tools"
+        more.setImage(UIImage(systemName: "square.grid.2x2", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        more.addAction(UIAction { [weak self] _ in self?.offers = nil }, for: .touchUpInside)
+        more.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        offerRow.semanticContentAttribute = .forceLeftToRight
+        offerRow.spacing = 4
+        offerRow.frame = bounds
+        offerRow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        offerRow.isHidden = true
+        offerRow.addArrangedSubview(more)
+        offerRow.addArrangedSubview(words)
+        addSubview(offerRow)
+        slots = (0 ..< 3).map { i in
+            let slot = UIButton(type: .custom)
+            slot.accessibilityIdentifier = "offer\(i)"
+            slot.layer.cornerCurve = .continuous
+            slot.addAction(UIAction { [weak self] _ in
+                guard let self, let offers, offers.indices.contains(i) else { return }
+                take(offers[i])
+            }, for: .touchUpInside)
+            words.addArrangedSubview(slot)
+            return slot
+        }
         buttons[0].button.widthAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         paint()
     }
@@ -105,6 +151,44 @@ final class StripView: UIView {
         line.isHidden = !isBar
         answer.layer.cornerRadius = theme.corner
         showQuestion()
+        showOffers()
+    }
+
+    private func showOffers() {
+        let isOffering = offers != nil && open == nil
+        row.isHidden = isOffering
+        offerRow.isHidden = !isOffering
+        more.tintColor = theme.dim
+        back.isHidden = undo == nil || open != nil
+        if let undo { dress(back, "↩ " + undo, isMarked: true); back.accessibilityLabel = "Undo \(undo)" }
+        guard isOffering, let offers else { return }
+        // Hebrew goes on from right to left.
+        let isHebrew = offers.first?.text.unicodeScalars.contains { ("א" ... "ת").contains($0) } == true
+        words.semanticContentAttribute = isHebrew ? .forceRightToLeft : .forceLeftToRight
+        for (i, slot) in slots.enumerated() {
+            let offer = offers.indices.contains(i) ? offers[i] : nil
+            // The empty ones keep their place, so that the others don't jump around.
+            slot.alpha = offer == nil ? 0 : 1
+            slot.isUserInteractionEnabled = offer != nil
+            slot.accessibilityElementsHidden = offer == nil
+            guard let offer else { continue }
+            dress(slot, offer.kind == .typed ? isHebrew ? "”\(offer.text)”" : "“\(offer.text)”" : offer.text, isMarked: offer.kind == .fix)
+            slot.accessibilityLabel = offer.text
+        }
+    }
+
+    private func dress(_ button: UIButton, _ text: String, isMarked: Bool) {
+        UIView.performWithoutAnimation {
+            button.setTitle(text, for: .normal)
+            button.setTitleColor(theme.text, for: .normal)
+            button.titleLabel?.font = theme.font(17)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
+            button.titleLabel?.lineBreakMode = .byTruncatingTail
+            button.backgroundColor = isMarked ? theme.key : .clear
+            button.layer.cornerRadius = theme.corner
+            button.layoutIfNeeded()
+        }
     }
 
     private func showQuestion() {

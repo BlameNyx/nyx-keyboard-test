@@ -10,6 +10,13 @@ final class KeyboardViewController: UIInputViewController {
     private var lastShift = Date.distantPast
     /// The text before the cursor when shift was last set by itself. As long as it stays the same, shift is the person's.
     private var lastBefore: String?
+    private let words = Words()
+    /// The fix that can still be put back, and what the person typed again after erasing one.
+    private var fixed: Words.Fix?
+    private var refused: String?
+    /// The space after a word from the strip came by itself: a period goes before it, and one more space is not needed.
+    private var isOwnSpace = false
+    private var toolsWait: Timer?
     private lazy var tools = Tools(keys: keys, feel: feel)
 
     override func viewDidLoad() {
@@ -26,6 +33,10 @@ final class KeyboardViewController: UIInputViewController {
             self?.lastBefore = nil
             self?.capitalize()
         }
+        words.show = { [weak self] in self?.showOffers() }
+        tools.strip.take = { [weak self] in self?.take($0) }
+        tools.strip.takeBack = { [weak self] in self?.takeBack() }
+        requestSupplementaryLexicon { [weak self] lexicon in DispatchQueue.main.async { self?.words.learn(lexicon) } }
         tools.erase = { [weak self] in self?.erase(word: false) }
 
         let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
@@ -62,6 +73,9 @@ final class KeyboardViewController: UIInputViewController {
         let shelf = test()
         feel.wake(shelf)
         tools.wake(shelf)
+        isFixing = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noFixes) ?? false)
+        forgetFix()
+        isOwnSpace = false
         lastBefore = nil
         capitalize()
         keys.sayLanguage()
@@ -86,10 +100,17 @@ final class KeyboardViewController: UIInputViewController {
         let wasSpace = lastSpace
         lastSpace = .distantPast
         if tools.take(job) { return }
+        let wasOwnSpace = isOwnSpace
+        isOwnSpace = false
         switch job {
         case .type(let letter):
+            if ".,?!:;)".contains(letter) {
+                if wasOwnSpace, before.hasSuffix(" ") { textDocumentProxy.deleteBackward() } else { fixWord() }
+            }
             textDocumentProxy.insertText(keys.page == .english && keys.shift != .off ? letter.uppercased() : letter)
         case .space:
+            if wasOwnSpace, before.hasSuffix(" ") { break }
+            fixWord()
             // Two quick spaces after a word make a period.
             if Date().timeIntervalSince(wasSpace) < 0.7, before.hasSuffix(" "), before.dropLast().last.map({ $0.isLetter || $0.isNumber }) == true {
                 textDocumentProxy.deleteBackward()
@@ -101,6 +122,7 @@ final class KeyboardViewController: UIInputViewController {
             if keys.page == .numbers { keys.page = keys.language }
         case .enter:
             guard !keys.isReturnOff else { return }
+            fixWord()
             textDocumentProxy.insertText("\n")
             if keys.page == .numbers { keys.page = keys.language }
         case .delete: textDocumentProxy.deleteBackward()
@@ -124,7 +146,15 @@ final class KeyboardViewController: UIInputViewController {
     private func erase(word: Bool) {
         lastSpace = .distantPast
         if tools.takeErase(word: word) { return }
-        guard word else { textDocumentProxy.deleteBackward(); capitalize(); return }
+        isOwnSpace = false
+        guard word else {
+            textDocumentProxy.deleteBackward()
+            // Erasing the fixed word itself says no to it.
+            if let fix = fixed, !before.hasSuffix(fix.now), !before.dropLast().hasSuffix(fix.now) { refused = fix.typed; forgetFix() }
+            capitalize()
+            return
+        }
+        forgetFix()
         let text = before
         let rest = text.reversed().drop { $0.isWhitespace }.drop { !$0.isWhitespace }.count
         for _ in 0 ..< max(text.count - rest, 1) { textDocumentProxy.deleteBackward() }
@@ -141,6 +171,7 @@ final class KeyboardViewController: UIInputViewController {
     private func capitalize() {
         let text = before
         keys.isReturnOff = !tools.isBarOpen && textDocumentProxy.enablesReturnKeyAutomatically == true && !textDocumentProxy.hasText
+        lookAtWord(in: text)
         guard text != lastBefore, keys.shift != .locked else { return }
         lastBefore = text
         let starts = text.isEmpty || text.hasSuffix("\n")
@@ -151,6 +182,102 @@ final class KeyboardViewController: UIInputViewController {
         default: starts || [". ", "? ", "! "].contains { text.hasSuffix($0) }
         }
         keys.shift = wants ? .on : .off
+    }
+
+    // MARK: Words
+
+    private var isFixing = true
+
+    /// Off in the app, or in a field for something else than writing.
+    private var canFix: Bool {
+        guard isFixing, textDocumentProxy.autocorrectionType != .no, textDocumentProxy.isSecureTextEntry != true else { return false }
+        return switch textDocumentProxy.keyboardType ?? .default {
+        case .default, .twitter: true
+        default: false
+        }
+    }
+
+    private func lookAtWord(in text: String) {
+        words.isOn = canFix
+        let isInside = textDocumentProxy.documentContextAfterInput?.first?.isLetter == true
+        words.look(at: tools.isBarOpen || isInside ? "" : Words.word(in: text))
+    }
+
+    /// Before a space, a period and so on.
+    private func fixWord() {
+        let text = before, word = Words.word(in: text)
+        guard canFix, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
+        let fix = words.fix(for: word)
+        forgetFix()
+        let refused = refused
+        self.refused = nil
+        guard let fix, fix != word, word != refused, !isName(word, in: text) else { return }
+        replace(word, with: fix)
+        fixed = Words.Fix(typed: word, now: fix)
+        tools.strip.undo = word
+    }
+
+    /// A capital in the middle of a sentence is there on purpose. All capitals are not a name.
+    private func isName(_ word: String, in text: String) -> Bool {
+        guard word.count > 1, word.first?.isUppercase == true, word != word.uppercased() else { return false }
+        let rest = text.dropLast(word.count).reversed().drop { $0 == " " }
+        return rest.first.map { !".?!\n".contains($0) } ?? false
+    }
+
+    private func replace(_ word: String, with new: String) {
+        for _ in 0 ..< word.count { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(new)
+        lastBefore = nil
+    }
+
+    private func forgetFix() {
+        fixed = nil
+        tools.strip.undo = nil
+    }
+
+    /// Puts the word back as it was typed, with whatever came after it, and leaves it alone from now on.
+    private func takeBack() {
+        guard let fix = fixed else { return }
+        feel.key(.other)
+        let text = before
+        forgetFix()
+        guard let place = text.range(of: fix.now, options: .backwards), text.distance(from: place.upperBound, to: text.endIndex) <= 2 else { return }
+        let rest = String(text[place.upperBound...])
+        words.keep(fix.typed)
+        replace(fix.now + rest, with: fix.typed + rest)
+        capitalize()
+    }
+
+    private func take(_ offer: StripView.Offer) {
+        let word = Words.word(in: before)
+        guard !word.isEmpty else { return }
+        feel.key(.letter)
+        if offer.kind == .typed { if words.changed?.answer.fix != nil { words.keep(word) } } else { replace(word, with: offer.text) }
+        forgetFix()
+        textDocumentProxy.insertText(" ")
+        isOwnSpace = true
+        lastBefore = nil
+        capitalize()
+    }
+
+    /// The tools wait a moment after a word before they come back, so the strip doesn't flicker while somebody types on.
+    private func showOffers() {
+        toolsWait?.invalidate()
+        guard let (typed, answer) = words.changed else {
+            guard tools.strip.offers != nil else { return }
+            tools.strip.offers = []
+            let wait = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in self?.tools.strip.offers = nil }
+            RunLoop.main.add(wait, forMode: .common)
+            toolsWait = wait
+            return
+        }
+        // The next word is on its way, so the last fix is fine.
+        if fixed.map({ typed != $0.now }) == true { forgetFix() }
+        let isName = isName(typed, in: before)
+        var offers = [StripView.Offer(text: typed, kind: .typed)]
+        if let fix = answer.fix { offers.append(.init(text: fix, kind: isName || typed == refused ? .other : .fix)) }
+        offers += answer.others.map { .init(text: $0, kind: .other) }
+        tools.strip.offers = Array(offers.prefix(3))
     }
 
     // MARK: The sharing test
