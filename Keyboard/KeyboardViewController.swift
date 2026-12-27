@@ -8,6 +8,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        strip.configuration?.contentInsets = .zero
         strip.titleLabel?.numberOfLines = 2
         strip.accessibilityIdentifier = "strip"
         strip.addAction(UIAction { [weak self] _ in self?.toggleDetails() }, for: .touchUpInside)
@@ -32,7 +33,7 @@ final class KeyboardViewController: UIInputViewController {
             strip.topAnchor.constraint(equalTo: view.topAnchor),
             strip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            strip.heightAnchor.constraint(equalToConstant: Apple.strip - 4),
+            strip.heightAnchor.constraint(equalToConstant: Apple.strip - 2),
             details.topAnchor.constraint(equalTo: strip.bottomAnchor),
             details.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             details.trailingAnchor.constraint(equalTo: view.trailingAnchor),
