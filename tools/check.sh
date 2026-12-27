@@ -3,8 +3,8 @@
 set -uo pipefail
 test=$1
 mkdir -p out
-# By name: the list also has a runtime for one single newer iPhone.
-runtime=com.apple.CoreSimulator.SimRuntime.iOS-27-2
+# By name: the list also has a runtime for one single newer iPhone. Another Mac can say another one, like RUNTIME=iOS-27-3.
+runtime=com.apple.CoreSimulator.SimRuntime.${RUNTIME:-iOS-27-2}
 phone=$(xcrun simctl create Tester com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$runtime") || { xcrun simctl list; exit 1; }
 echo "iPhone 15 Pro Max on $runtime: $phone"
 xcrun simctl boot "$phone"

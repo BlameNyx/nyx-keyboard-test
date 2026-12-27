@@ -14,6 +14,7 @@ struct TestScreen: View {
     @State private var sounds = true
     @State private var haptics = true
     @State private var motion = true
+    @State private var kind = vibrations[0]
     @State private var memory = "not measured yet"
     @Environment(\.openURL) private var openURL
 
@@ -37,6 +38,10 @@ struct TestScreen: View {
                 Section("5. How the keys feel") {
                     Toggle("Sounds", isOn: isOn(noSounds, in: settings, $sounds))
                     Toggle("Haptics", isOn: isOn(noHaptics, in: settings, $haptics))
+                    Picker("Vibration", selection: Binding { kind } set: { kind = $0; settings.set($0, forKey: vibration) }) {
+                        ForEach(vibrations, id: \.self) { Text($0) }
+                    }
+                    .disabled(!haptics)
                     Toggle("Theme animations", isOn: isOn(noMotion, in: settings, $motion))
                 }
             }
@@ -54,6 +59,7 @@ struct TestScreen: View {
             send()
             sounds = settings?.bool(forKey: noSounds) != true
             haptics = settings?.bool(forKey: noHaptics) != true
+            kind = settings?.string(forKey: vibration) ?? vibrations[0]
             motion = settings?.bool(forKey: noMotion) != true
         }
         .task {

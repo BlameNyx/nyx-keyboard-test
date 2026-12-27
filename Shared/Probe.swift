@@ -75,7 +75,9 @@ struct Shelf {
 }
 
 /// The switches in the app. They say "no" so that both are on until somebody touches them.
-let noSounds = "noSounds", noHaptics = "noHaptics", noMotion = "noMotion"
+let noSounds = "noSounds", noHaptics = "noHaptics", noMotion = "noMotion", vibration = "vibration"
+/// The kinds of tap a key can give, by the names in the app. The first one is the usual.
+let vibrations = ["Light", "Soft", "Medium", "Rigid", "Tick"]
 
 let fromApp = "from-app.txt", fromKeyboard = "from-keyboard.txt", memoryUse = "memory.txt"
 

@@ -26,6 +26,8 @@ final class KeysView: UIView {
         var isFromNumbersKey = false
     }
 
+    /// How long a key and its big letter stay lit after the finger lifts. Filmed: Apple's go two frames later than ours did.
+    fileprivate static let linger = 0.033
     private var keys: [(key: Key, view: UIView)] = []
     private var held: [UITouch: Hold] = [:]
     private let popup = Popup()
@@ -203,7 +205,7 @@ final class KeysView: UIView {
         }
     }
 
-    /// Down at once, up with a short fade, like Apple's. A letter also shows big in the pop-up.
+    /// A letter also shows big in the pop-up.
     private func light(_ i: Int, for touch: UITouch) {
         if keys[i].key.job == .enter, isGrey { return }
         keys[i].view.layer.removeAllAnimations()
@@ -217,8 +219,12 @@ final class KeysView: UIView {
 
     private func dim(_ i: Int, for touch: UITouch) {
         if popupOwner === touch { popupOwner = nil; popup.hide() }
-        guard keys.indices.contains(i), case let fill = fill(keys[i].key.job), keys[i].view.backgroundColor != fill else { return }
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) { [view = keys[i].view] in view.backgroundColor = fill }
+        guard keys.indices.contains(i) else { return }
+        // Not at once and without a fade, just like Apple's. By then another finger may be on it.
+        _ = timer(Self.linger) { [weak self, view = keys[i].view, fill = fill(keys[i].key.job)] in
+            guard let self, !held.values.contains(where: { self.keys[$0.index].view === view }) else { return }
+            view.backgroundColor = fill
+        }
     }
 
     // MARK: Touches
@@ -398,14 +404,11 @@ private final class SpaceFace: UIView {
 
 /// The big letter in a bubble that floats just above the key, like Apple's since iOS 26. The key stays in sight under it.
 private final class Popup: UIView {
-    private static let gap = 3.0, width = 60.7, height = 63.6, corner = 15.0
-    /// A very quick tap still shows its letter for this long.
-    private static let shortest = 0.05
+    private static let gap = 3.0, width = 60.7, corner = 15.0
     private let label = UILabel()
     /// Makes what is behind the bubble shine through softly, in Apple's own look.
     private let blur = UIVisualEffectView()
     private let tint = UIView()
-    private var shownAt = 0.0
     private var hiding: Timer?
 
     init() {
@@ -438,27 +441,27 @@ private final class Popup: UIView {
 
     func show(_ text: String, over key: CGRect, in all: CGRect) {
         hiding?.invalidate()
-        shownAt = CACurrentMediaTime()
+        // Measured: on Apple's Hebrew page the bubble is a little shorter and its letter sits higher.
+        let isHebrew = text.unicodeScalars.first.map { ("א" ... "ת").contains($0) } == true
+        let height = isHebrew ? 63.6 : 66, lift = isHebrew ? -3.7 : -0.3
         let width = max(key.width + 12, Self.width)
         let left = min(max(key.midX - width / 2, 0), all.width - width)
         UIView.performWithoutAnimation {
             // Apple's reaches above the keyboard on the first row, but iOS cuts ours off there. So that one is lower:
             // it hides the top of the key, down to just above its letter.
-            let top = key.minY - Self.gap - Self.height, fits = top >= 0
-            frame = CGRect(x: left, y: fits ? top : 0, width: width, height: fits ? Self.height : key.minY + 13)
+            let top = key.minY - Self.gap - height, fits = top >= 0
+            frame = CGRect(x: left, y: fits ? top : 0, width: width, height: fits ? height : key.minY + 13)
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Self.corner).cgPath
             blur.frame = bounds
             label.text = text
-            label.frame = bounds.offsetBy(dx: 0, dy: fits ? -3.7 : -1)
+            label.frame = bounds.offsetBy(dx: 0, dy: fits ? lift : -1)
             isHidden = false
         }
     }
 
     func hide() {
         hiding?.invalidate()
-        let left = Self.shortest - (CACurrentMediaTime() - shownAt)
-        guard left > 0 else { isHidden = true; return }
-        let timer = Timer(timeInterval: left, repeats: false) { [weak self] _ in self?.isHidden = true }
+        let timer = Timer(timeInterval: KeysView.linger, repeats: false) { [weak self] _ in self?.isHidden = true }
         RunLoop.main.add(timer, forMode: .common)
         hiding = timer
     }
