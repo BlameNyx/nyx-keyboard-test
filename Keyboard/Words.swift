@@ -6,7 +6,7 @@ final class Words {
     struct Fix: Equatable { let typed: String, now: String }
 
     /// The answer for the word at the cursor, or nil when there's no word there.
-    var changed: (_ typed: String, _ answer: Speller.Answer)? = nil { didSet { show() } }
+    var changed: (typed: String, answer: Speller.Answer)? = nil { didSet { show() } }
     var show: () -> Void = {}
     var isOn = true
 

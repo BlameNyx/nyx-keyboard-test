@@ -207,11 +207,10 @@ final class KeyboardViewController: UIInputViewController {
     private func fixWord() {
         let text = before, word = Words.word(in: text)
         guard canFix, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
-        let fix = words.fix(for: word)
+        let found = words.fix(for: word), wasRefused = word == refused
         forgetFix()
-        let refused = refused
-        self.refused = nil
-        guard let fix, fix != word, word != refused, !isName(word, in: text) else { return }
+        refused = nil
+        guard let fix = found, fix != word, !wasRefused, !isName(word, in: text) else { return }
         replace(word, with: fix)
         fixed = Words.Fix(typed: word, now: fix)
         tools.strip.undo = word
@@ -273,9 +272,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         // The next word is on its way, so the last fix is fine.
         if fixed.map({ typed != $0.now }) == true { forgetFix() }
-        let isName = isName(typed, in: before)
+        let looksLikeName = isName(typed, in: before)
         var offers = [StripView.Offer(text: typed, kind: .typed)]
-        if let fix = answer.fix { offers.append(.init(text: fix, kind: isName || typed == refused ? .other : .fix)) }
+        if let fix = answer.fix { offers.append(.init(text: fix, kind: looksLikeName || typed == refused ? .other : .fix)) }
         offers += answer.others.map { .init(text: $0, kind: .other) }
         tools.strip.offers = Array(offers.prefix(3))
     }
