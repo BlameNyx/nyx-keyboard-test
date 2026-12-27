@@ -315,19 +315,24 @@ final class KeysView: UIView {
     }
 }
 
-/// The big letter above the finger.
+/// The big letter in a bubble that floats just above the key, like Apple's since iOS 26. The key stays in sight under it.
 private final class Popup: UIView {
+    private static let gap = 10.0 / 3, height = 65.0, corner = 14.0
+    /// A very quick tap still shows its letter for this long.
+    private static let shortest = 0.05
     private let label = UILabel()
+    private var shownAt = 0.0
+    private var hiding: Timer?
 
     init() {
         super.init(frame: .zero)
         isHidden = true
         isUserInteractionEnabled = false
-        layer.cornerRadius = 11
+        layer.cornerRadius = Self.corner
         layer.cornerCurve = .continuous
-        layer.shadowOpacity = 0.3
-        layer.shadowRadius = 5
-        layer.shadowOffset = CGSize(width: 0, height: 1)
+        layer.shadowOpacity = 0.08
+        layer.shadowRadius = 10
+        layer.shadowOffset = .zero
         label.textAlignment = .center
         addSubview(label)
         paint(.apple)
@@ -336,23 +341,31 @@ private final class Popup: UIView {
     func paint(_ theme: Theme) {
         backgroundColor = theme.popup
         label.textColor = theme.popupText
-        label.font = theme.font(36)
+        label.font = theme.font(37)
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
 
-    /// Covers the key and reaches up from it. iOS cuts off anything above the keyboard, so on the first row it is shorter.
     func show(_ text: String, over key: CGRect, in all: CGRect) {
-        let top = max(key.minY - 56, 1), width = key.width + 18
-        let left = min(max(key.midX - width / 2, 2), all.width - width - 2)
+        hiding?.invalidate()
+        shownAt = CACurrentMediaTime()
+        let width = max(key.width + 12, 172.0 / 3)
+        let left = min(max(key.midX - width / 2, 0), all.width - width)
         UIView.performWithoutAnimation {
-            frame = CGRect(x: left, y: top, width: width, height: key.maxY - top)
-            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 11).cgPath
+            frame = CGRect(x: left, y: key.minY - Self.gap - Self.height, width: width, height: Self.height)
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Self.corner).cgPath
             label.text = text
-            label.frame = CGRect(x: 0, y: 2, width: width, height: 48)
+            label.frame = bounds
             isHidden = false
         }
     }
 
-    func hide() { isHidden = true }
+    func hide() {
+        hiding?.invalidate()
+        let left = Self.shortest - (CACurrentMediaTime() - shownAt)
+        guard left > 0 else { isHidden = true; return }
+        let timer = Timer(timeInterval: left, repeats: false) { [weak self] _ in self?.isHidden = true }
+        RunLoop.main.add(timer, forMode: .common)
+        hiding = timer
+    }
 }
