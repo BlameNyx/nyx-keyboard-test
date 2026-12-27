@@ -64,6 +64,7 @@ final class KeyboardViewController: UIInputViewController {
         tools.wake(shelf)
         lastBefore = nil
         capitalize()
+        keys.sayLanguage()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -99,6 +100,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             if keys.page == .numbers { keys.page = keys.language }
         case .enter:
+            guard !keys.isReturnOff else { return }
             textDocumentProxy.insertText("\n")
             if keys.page == .numbers { keys.page = keys.language }
         case .delete: textDocumentProxy.deleteBackward()
@@ -138,6 +140,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Shift by itself, where the text field wants it.
     private func capitalize() {
         let text = before
+        keys.isReturnOff = !tools.isBarOpen && textDocumentProxy.enablesReturnKeyAutomatically == true && !textDocumentProxy.hasText
         guard text != lastBefore, keys.shift != .locked else { return }
         lastBefore = text
         let starts = text.isEmpty || text.hasSuffix("\n")

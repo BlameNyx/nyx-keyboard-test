@@ -7,7 +7,9 @@ final class KeysView: UIView {
 
     var page = Page.english { didSet { if page != oldValue { rebuild() } } }
     /// The language that the language key and the space bar speak of. On the numbers page it is the one to go back to.
-    var language = Page.english
+    var language = Page.english { didSet { if language != oldValue { sayLanguage() } } }
+    /// Return with nothing to send, in a field that asks for that. Apple greys it out and lets it do nothing.
+    var isReturnOff = false { didSet { if isReturnOff != oldValue { greyReturn() } } }
     var shift = Shift.off { didSet { if shift != oldValue { retitle() } } }
     var press: (Key.Job) -> Void = { _ in }
     /// Holding delete: true once whole words should go.
@@ -30,6 +32,9 @@ final class KeysView: UIView {
     private var popupOwner: UITouch?
     private var erasing: Timer?
     private var spaceWait: Timer?
+    /// While the space bar says its language in full.
+    private var isNaming = true
+    private var naming: Timer?
     /// The finger that moves the cursor, and where it last moved it.
     private var trackpad: (touch: UITouch, x: Double)?
 
@@ -59,6 +64,8 @@ final class KeysView: UIView {
             return (key, view)
         }
         retitle()
+        greyReturn()
+        nameSpace(animated: false)
         setNeedsLayout()
     }
 
@@ -137,19 +144,54 @@ final class KeysView: UIView {
         case .numbers: return text("123", 18)
         case .letters: return text(hebrew ? "אבג" : "ABC", 18)
         case .language: return text(hebrew ? "EN" : "עב", 18, "language")
-        case .space: return text(hebrew ? "עברית" : "English", 17, "space")
-        case .enter: return symbol(hebrew ? "return.right" : "return.left", "return")
+        case .space:
+            let space = SpaceFace(name: text(hebrew ? "עברית" : "English", 17), sign: text(hebrew ? "א" : "EN", 14))
+            space.clipsToBounds = true
+            return named(space, "space")
+        case .enter:
+            // In a view of its own, so that the sign can go grey without the key.
+            let key = UIView(), sign = symbol(hebrew ? "return.right" : "return.left", "return")
+            sign.isAccessibilityElement = false
+            sign.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            key.addSubview(sign)
+            return named(key, "return")
         }
     }
 
-    /// Down at once, up with a short fade, like Apple's.
+    private func view(_ job: Key.Job) -> UIView? { keys.first { $0.key.job == job }?.view }
+
+    /// The Nyxlight bar uses return itself.
+    private var isGrey: Bool { isReturnOff && page != .math }
+
+    private func greyReturn() { view(.enter)?.subviews.first?.alpha = isGrey ? 0.13 : 1 }
+
+    /// Like Apple's: the language in full for a moment, then only a small sign in the corner.
+    func sayLanguage() {
+        isNaming = true
+        nameSpace(animated: false)
+        naming?.invalidate()
+        naming = timer(1.5) { [weak self] in
+            self?.isNaming = false
+            self?.nameSpace(animated: true)
+        }
+    }
+
+    private func nameSpace(animated: Bool) {
+        guard let space = view(.space) as? SpaceFace else { return }
+        UIView.animate(withDuration: animated ? 0.3 : 0) { [isNaming] in
+            space.name.alpha = isNaming ? 1 : 0
+            space.sign.alpha = isNaming ? 0 : 0.35
+        }
+    }
+
+    /// Down at once, up with a short fade, like Apple's. A letter also shows big in the pop-up.
     private func light(_ i: Int, for touch: UITouch) {
+        if keys[i].key.job == .enter, isGrey { return }
+        keys[i].view.layer.removeAllAnimations()
+        keys[i].view.backgroundColor = theme.pressed
         if case .type(let letter) = keys[i].key.job {
             popupOwner = touch
             popup.show(title(letter), over: keys[i].view.frame, in: bounds)
-        } else {
-            keys[i].view.layer.removeAllAnimations()
-            keys[i].view.backgroundColor = theme.pressed
         }
     }
 
@@ -315,12 +357,34 @@ final class KeysView: UIView {
     }
 }
 
+private final class SpaceFace: UIView {
+    let name: UIView, sign: UIView
+
+    init(name: UIView, sign: UIView) {
+        (self.name, self.sign) = (name, sign)
+        super.init(frame: .zero)
+        for part in [name, sign] { part.isAccessibilityElement = false; addSubview(part) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        name.frame = bounds
+        let size = sign.sizeThatFits(bounds.size)
+        sign.frame = CGRect(x: bounds.maxX - 5.5 - size.width, y: bounds.maxY - 3.5 - size.height, width: size.width, height: size.height)
+    }
+}
+
 /// The big letter in a bubble that floats just above the key, like Apple's since iOS 26. The key stays in sight under it.
 private final class Popup: UIView {
-    private static let gap = 10.0 / 3, height = 65.0, corner = 14.0
+    private static let gap = 3.0, width = 60.7, height = 63.6, corner = 15.0
     /// A very quick tap still shows its letter for this long.
     private static let shortest = 0.05
     private let label = UILabel()
+    /// Makes what is behind the bubble shine through softly, in Apple's own look.
+    private let blur = UIVisualEffectView()
+    private let tint = UIView()
     private var shownAt = 0.0
     private var hiding: Timer?
 
@@ -334,14 +398,20 @@ private final class Popup: UIView {
         layer.shadowRadius = 10
         layer.shadowOffset = .zero
         label.textAlignment = .center
-        addSubview(label)
+        blur.layer.cornerRadius = Self.corner
+        blur.layer.cornerCurve = .continuous
+        blur.clipsToBounds = true
+        tint.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blur.contentView.addSubview(tint)
+        for part in [blur, label] { addSubview(part) }
         paint(.apple)
     }
 
     func paint(_ theme: Theme) {
-        backgroundColor = theme.popup
+        blur.effect = theme.blursPopup ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
+        tint.backgroundColor = theme.popup
         label.textColor = theme.popupText
-        label.font = theme.font(37)
+        label.font = theme.font(39)
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
@@ -349,13 +419,14 @@ private final class Popup: UIView {
     func show(_ text: String, over key: CGRect, in all: CGRect) {
         hiding?.invalidate()
         shownAt = CACurrentMediaTime()
-        let width = max(key.width + 12, 172.0 / 3)
+        let width = max(key.width + 12, Self.width)
         let left = min(max(key.midX - width / 2, 0), all.width - width)
         UIView.performWithoutAnimation {
             frame = CGRect(x: left, y: key.minY - Self.gap - Self.height, width: width, height: Self.height)
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Self.corner).cgPath
+            blur.frame = bounds
             label.text = text
-            label.frame = bounds
+            label.frame = bounds.offsetBy(dx: 0, dy: -3.7)
             isHidden = false
         }
     }
