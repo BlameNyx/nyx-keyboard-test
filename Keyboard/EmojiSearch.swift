@@ -69,8 +69,8 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
         list.backgroundColor = .clear
         list.showsHorizontalScrollIndicator = false
         list.semanticContentAttribute = .forceLeftToRight
-        list.leftEdgeEffect.isHidden = true
-        list.rightEdgeEffect.isHidden = true
+        // iOS blurs the whole row otherwise.
+        for edge in [list.topEdgeEffect, list.bottomEdgeEffect, list.leftEdgeEffect, list.rightEdgeEffect] { edge.isHidden = true }
         list.register(EmojiCell.self, forCellWithReuseIdentifier: "emoji")
         list.dataSource = self
         list.delegate = self

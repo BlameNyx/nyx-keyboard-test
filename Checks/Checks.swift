@@ -181,7 +181,7 @@ final class Checks: XCTestCase {
         XCTAssertTrue(typed.hasSuffix("🔥🔥"), typed)
         search("לב", "hebrew"); press("return"); wait(0.5)
         XCTAssertTrue(typed.hasSuffix("❤️"), typed)
-        search("ררר", "nothing"); place(33, 617).tap(); wait(0.6)
+        search("קרר", "nothing"); place(33, 617).tap(); wait(0.6)
 
         // Skin tones: hold the waving hand, let go, tap the middle one. It stays that way.
         tap("Emoji"); touch(144, 827)
