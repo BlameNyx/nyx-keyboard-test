@@ -6,10 +6,11 @@ struct EmojiWords {
     private struct Entry { let emoji: String, text: [UInt8] }
     private let entries: [Entry]
     /// What people send most goes first when the words fit about as well. The order is a rough one.
-    private static let loved = Dictionary(uniqueKeysWithValues: """
+    static let common = """
         😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 ☺️ 🤦 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 💜 😔 💪 ✨ 💖 👀 😋 😏 😢 👉 💗 😩 💯 🌹 💞 🎈 💙 \
         😃 😡 💐 😜 🙈 🤞 😄 🤤 🙌 🤪 ❣️ 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴 🤭 😐 😒 😇 🌸 😈 🎶 ✌️ 🎊 🥵 😞 💚 ☀️ 🖤 💰 👑 🎁 💩 ✅ 👋 🤮 😤 🤢 🌟 🌈 💛 🤯 💃 🤬
-        """.split(separator: " ").enumerated().map { (String($1), $0) })
+        """.split(separator: " ").map(String.init)
+    private static let loved = Dictionary(uniqueKeysWithValues: common.enumerated().map { ($1, $0) })
 
     init(_ file: String) {
         entries = file.split(separator: "\n").compactMap { line in

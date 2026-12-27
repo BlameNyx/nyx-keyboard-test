@@ -11,6 +11,8 @@ enum Apple {
     /// Under the last row. The globe and the microphone below that belong to iOS.
     static let foot = 7.0
     static let height = strip + rowStep * 3 + row + foot
+    /// The emoji panel is taller than the keys.
+    static let emojiHeight = height + 41.3
     static let corner = 8.5
 }
 

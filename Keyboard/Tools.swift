@@ -20,6 +20,8 @@ final class Tools {
     private var search: EmojiSearch? { didSet { strip.cover = search } }
     /// The keys changed what they write to.
     var turned: () -> Void = {}
+    /// How tall the keyboard should be now.
+    var resize: (Double) -> Void = { _ in }
 
     init(keys: KeysView, feel: Feel) {
         self.keys = keys
@@ -71,11 +73,10 @@ final class Tools {
         panel.clear()
         switch tool {
         case .emoji:
-            let emoji = EmojiPanel(theme: theme, language: language, search: { [weak self] in self?.startSearch() }) { [weak self] in
+            panel.fill(EmojiPanel(theme: theme, language: language, close: panel.close, erase: panel.erase, search: { [weak self] in self?.startSearch() }) { [weak self] in
                 self?.feel.key(.letter)
                 self?.type($0)
-            }
-            panel.show(emoji, middle: emoji.groupButtons, theme: theme, language: language)
+            })
         case .snippets:
             panel.show(SnippetsPanel(snippets, theme: theme) { [weak self] snippet in
                 self?.feel.key(.letter)
@@ -92,6 +93,13 @@ final class Tools {
         }
         panel.isHidden = tool == nil || tool == .bar
         keys.isHidden = !panel.isHidden
+        setTall(tool == .emoji)
+    }
+
+    /// Emoji get the whole keyboard and a bit more, like Apple's.
+    private func setTall(_ isTall: Bool) {
+        strip.isHidden = isTall
+        resize(isTall ? Apple.emojiHeight : Apple.height)
     }
 
     // MARK: Emoji search
@@ -103,6 +111,7 @@ final class Tools {
         panel.isHidden = true
         keys.isHidden = false
         keys.page = keys.language
+        setTall(false)
         search = EmojiSearch(theme: theme, language: { [keys] in keys.language }, close: { [weak self] in
             self?.feel.key(.other)
             self?.open(nil)

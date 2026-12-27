@@ -196,17 +196,19 @@ final class Checks: XCTestCase {
     /// By place, because the test goes through every emoji there is when it looks for one by name.
     private func emoji() {
         func touch(_ x: Double, _ y: Double) { place(x, y).tap(); wait(0.6) }
+        // The panel is taller than the keys: the search field at 577, the rows from 623 on, the groups at 844.
+        func close() { touch(28, 844) }
         tap("Emoji"); shot("22-emoji")
-        touch(397, 702); touch(180, 827); shot("23-group"); touch(84, 703)
-        shot("24-picked")
-        tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
+        touch(34, 623); touch(179, 844); shot("23-group"); touch(88, 677)
+        shot("24-picked"); close()
+        tap("Emoji"); shot("25-recent"); close()
         note("typed-emoji", typed)
         XCTAssertTrue(typed.hasPrefix("😂") && typed.count == 2, typed)
 
         // Search: tap the first result, then return takes it once more and goes back to the keys.
         func search(_ word: String, _ name: String) {
-            tap("Emoji"); touch(215, 655)
-            if name == "hebrew" { press("language") }
+            tap("Emoji"); touch(215, 577)
+            if name == "hebrew" || name == "tones" { press("language") } // there and back
             for letter in word { press(String(letter)) }
             shot("26-search-\(name)")
         }
@@ -217,9 +219,10 @@ final class Checks: XCTestCase {
         search("קרר", "nothing"); place(33, 617).tap(); wait(0.6)
 
         // Skin tones: hold the waving hand, let go, tap the middle one. It stays that way.
-        tap("Emoji"); touch(144, 827)
-        place(33, 658).press(forDuration: 0.9); shot("27-tones"); touch(166, 627)
-        shot("28-toned"); touch(33, 658)
+        search("wav", "tones")
+        place(217, 617).press(forDuration: 0.9); shot("27-tones"); touch(239, 662)
+        press("return"); wait(0.5)
+        tap("Emoji"); shot("28-toned"); touch(34, 623); close()
         note("typed-search", typed)
         XCTAssertTrue(typed.hasSuffix("👋🏽👋🏽"), typed)
     }

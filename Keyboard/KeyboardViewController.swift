@@ -47,6 +47,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         let height = board.heightAnchor.constraint(equalToConstant: Apple.height)
         height.priority = .required - 1
+        // The emoji cover the strip too.
+        let underStrip = panel.topAnchor.constraint(equalTo: strip.bottomAnchor), top = panel.topAnchor.constraint(equalTo: board.topAnchor)
+        tools.resize = {
+            height.constant = $0
+            let isTall = $0 > Apple.height
+            (isTall ? underStrip : top).isActive = false
+            (isTall ? top : underStrip).isActive = true
+        }
         NSLayoutConstraint.activate([
             height,
             keys.topAnchor.constraint(equalTo: board.topAnchor),
@@ -57,7 +65,7 @@ final class KeyboardViewController: UIInputViewController {
             strip.leadingAnchor.constraint(equalTo: board.leadingAnchor, constant: Apple.side),
             strip.trailingAnchor.constraint(equalTo: board.trailingAnchor, constant: -Apple.side),
             strip.heightAnchor.constraint(equalToConstant: Apple.strip - 4),
-            panel.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            underStrip,
             panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),

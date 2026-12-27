@@ -19,6 +19,12 @@ struct Theme {
     var isMono = false
     /// The pop-up is see-through, and `popup` only tints it.
     var blursPopup = false
+    /// Dark letters on a light scene.
+    var isLight: Bool {
+        var white: CGFloat = 1
+        text.getWhite(&white, alpha: nil)
+        return white < 0.5
+    }
     /// Stage: a colored light under every key, from red on the left to pink on the right.
     var hasLights = false
 
@@ -123,7 +129,12 @@ enum Remembered {
     /// The newest first.
     static var emoji: [String] {
         get { store.stringArray(forKey: "emoji") ?? [] }
-        set { store.set(Array(newValue.prefix(24)), forKey: "emoji") }
+        set { store.set(Array(newValue.prefix(32)), forKey: "emoji") }
+    }
+    /// A full screen of them, like Apple's: what's missing is filled up with what people send most.
+    static var recent: [String] {
+        let own = emoji, bare = Set(own.map(Tone.bare))
+        return Array((own + EmojiWords.common.filter { !bare.contains(Tone.bare($0)) }.map(worn)).prefix(32))
     }
     /// Moves it to the front, in the tone it has now.
     static func use(_ used: String) { emoji = [used] + emoji.filter { Tone.bare($0) != Tone.bare(used) } }

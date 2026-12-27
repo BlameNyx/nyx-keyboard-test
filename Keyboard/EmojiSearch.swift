@@ -106,7 +106,7 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
     /// Before the first letter it shows the ones used last.
     private func look() {
         let isEmpty = question.allSatisfy(\.isWhitespace), isHebrew = language() == .hebrew
-        results = isEmpty ? Remembered.emoji : words.find(question).map(Remembered.worn)
+        results = isEmpty ? Remembered.recent : words.find(question).map(Remembered.worn)
         nothing.isHidden = isEmpty || !results.isEmpty
         list.reloadData()
         list.contentOffset = .zero
@@ -135,36 +135,26 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
 }
 
 /// The search field on top of the emoji. It only opens the search.
-final class SearchButton: UICollectionReusableView {
-    private let button = UIButton(type: .custom)
-    private var open: () -> Void = {}
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        button.accessibilityLabel = "Search emoji"
-        button.layer.cornerCurve = .continuous
-        button.semanticContentAttribute = .forceLeftToRight
-        button.contentHorizontalAlignment = .leading
-        button.frame = bounds.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 6, right: 0))
-        button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        button.addAction(UIAction { [weak self] _ in self?.open() }, for: .touchUpInside)
-        addSubview(button)
+final class SearchButton: UIButton {
+    init(_ theme: Theme, isHebrew: Bool, open: @escaping () -> Void) {
+        super.init(frame: .zero)
+        accessibilityLabel = "Search emoji"
+        semanticContentAttribute = .forceLeftToRight
+        contentHorizontalAlignment = .leading
+        var look = UIButton.Configuration.plain()
+        look.image = .lens(16)
+        look.imagePadding = 6
+        look.baseForegroundColor = theme.dim
+        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 11, bottom: 0, trailing: 11)
+        look.attributedTitle = AttributedString(isHebrew ? "חיפוש אימוג׳י" : "Search Emoji", attributes: AttributeContainer([.font: theme.font(17)]))
+        look.background.backgroundColor = theme.panel
+        look.background.cornerRadius = 13
+        look.cornerStyle = .fixed
+        configuration = look
+        addAction(UIAction { _ in open() }, for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
-
-    func show(_ theme: Theme, isHebrew: Bool, open: @escaping () -> Void) {
-        self.open = open
-        var look = UIButton.Configuration.plain()
-        look.image = .lens(14)
-        look.imagePadding = 7
-        look.baseForegroundColor = theme.dim
-        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 11, bottom: 0, trailing: 11)
-        look.attributedTitle = AttributedString(isHebrew ? "חיפוש אימוג׳י" : "Search emoji", attributes: AttributeContainer([.font: theme.font(16)]))
-        button.configuration = look
-        button.backgroundColor = theme.panel
-        button.layer.cornerRadius = theme.corner
-    }
 }
 
 private extension UIImage {
