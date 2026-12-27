@@ -129,16 +129,8 @@ final class SceneView: UIView {
         sky([0x050505, 0x121016])
         let colors = [0, 2, 5, 6, 8].map { Theme.lights[$0] }
         for (i, color) in colors.enumerated() {
-            let beam = CAGradientLayer()
-            beam.colors = [color.withAlphaComponent(0.62).cgColor, color.withAlphaComponent(0.05).cgColor]
-            beam.bounds = CGRect(x: 0, y: 0, width: 170, height: h * 1.25)
-            beam.anchorPoint = CGPoint(x: 0.5, y: 0)
+            let beam = ray(color, 0.7, top: 14, bottom: 150, length: h * 1.25)
             beam.position = CGPoint(x: w * (0.1 + 0.2 * Double(i)), y: -14)
-            let cone = CAShapeLayer(), path = CGMutablePath()
-            path.addLines(between: [CGPoint(x: 80, y: 0), CGPoint(x: 90, y: 0), CGPoint(x: 150, y: h * 1.25), CGPoint(x: 20, y: h * 1.25)])
-            path.closeSubpath()
-            cone.path = path
-            beam.mask = cone
             beam.compositingFilter = "screenBlendMode"
             let swing = i % 2 == 0 ? 0.42 : -0.42
             beam.setAffineTransform(CGAffineTransform(rotationAngle: swing / 2))
@@ -186,10 +178,7 @@ final class SceneView: UIView {
     private func sea() {
         sky([0x0b7a94, 0x05405e, 0x021a30])
         for i in 0 ..< 4 {
-            let ray = CAGradientLayer()
-            ray.colors = [UIColor(hex: 0xb8fff4).withAlphaComponent(0.34).cgColor, UIColor(hex: 0xb8fff4).withAlphaComponent(0).cgColor]
-            ray.bounds = CGRect(x: 0, y: 0, width: 26 + 14 * Double(i % 3), height: h * 1.1)
-            ray.anchorPoint = CGPoint(x: 0.5, y: 0)
+            let ray = self.ray(UIColor(hex: 0xb8fff4), 0.42, top: 22, bottom: 60 + 22 * Double(i % 3), length: h * 1.1)
             ray.position = CGPoint(x: w * (0.14 + 0.25 * Double(i)), y: -12)
             ray.setAffineTransform(CGAffineTransform(rotationAngle: 0.28))
             scene.addSublayer(ray)
@@ -286,11 +275,11 @@ final class SceneView: UIView {
         }
         // Some lie still, so that the first look isn't empty.
         var dice = Dice(11)
-        for i in 0 ..< 12 {
+        for i in 0 ..< 18 {
             let one = petal(i % 2 == 0 ? 0xffc4d2 : 0xff9db4)
-            let side = dice.next(7, 13)
+            let side = dice.next(9, 19)
             place(one, CGRect(x: dice.next(0, w), y: dice.next(0, h), width: side, height: side))
-            one.opacity = 0.75
+            one.opacity = Float(dice.next(0.6, 0.95))
             let time = dice.next(6, 10), at = one.position, turn = dice.next(1, 5)
             one.setAffineTransform(CGAffineTransform(rotationAngle: turn))
             loop(one, "position", [CGPoint(x: at.x - 40, y: -12), CGPoint(x: at.x + 25, y: h * 0.35), CGPoint(x: at.x - 5, y: h * 0.7), CGPoint(x: at.x + 60, y: h + 12)],
@@ -298,9 +287,9 @@ final class SceneView: UIView {
             loop(one, "transform.rotation.z", [turn, turn + .pi * 2], time * 0.8, smooth: false)
         }
         guard !isStill else { return }
-        emit(petal(0xffc4d2), from: CGPoint(x: w * 0.4, y: -14), perSecond: 2.2, lifetime: 9) {
+        emit(petal(0xffc4d2), from: CGPoint(x: w * 0.4, y: -14), perSecond: 2.6, lifetime: 9) {
             $0.velocity = 34; $0.velocityRange = 12; $0.emissionLongitude = .pi / 2; $0.emissionRange = 0.5
-            $0.xAcceleration = 3; $0.spin = 1.2; $0.spinRange = 2; $0.scale = 0.6; $0.scaleRange = 0.25
+            $0.xAcceleration = 3; $0.spin = 1.2; $0.spinRange = 2; $0.scale = 0.85; $0.scaleRange = 0.35
         }
     }
 
@@ -347,14 +336,40 @@ final class SceneView: UIView {
         return light
     }
 
+    /// A beam of light with soft sides that hangs from its top. It has no sharp edges, so a small picture is enough.
+    private func ray(_ color: UIColor, _ alpha: Double, top: Double, bottom: Double, length: Double) -> CALayer {
+        let size = CGSize(width: bottom, height: length), steps = 16
+        let image = draw(size, scale: 1) { pen in
+            // Narrower and narrower cones on top of each other add up to a bright middle.
+            pen.setFillColor(color.withAlphaComponent(1 - pow(1 - alpha, 1 / Double(steps))).cgColor)
+            for step in 1 ... steps {
+                let part = Double(step) / Double(steps) / 2
+                pen.addLines(between: [CGPoint(x: bottom / 2 - top * part, y: 0), CGPoint(x: bottom / 2 + top * part, y: 0),
+                                       CGPoint(x: bottom / 2 + bottom * part, y: length), CGPoint(x: bottom / 2 - bottom * part, y: length)])
+                pen.closePath()
+                pen.fillPath()
+            }
+            pen.setBlendMode(.destinationIn)
+            let fade = [UIColor.black.cgColor, UIColor.black.withAlphaComponent(0).cgColor] as CFArray
+            if let shade = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: fade, locations: nil) {
+                pen.drawLinearGradient(shade, start: .zero, end: CGPoint(x: 0, y: length), options: [])
+            }
+        }
+        let ray = CALayer()
+        ray.contents = image.cgImage
+        ray.bounds = CGRect(origin: .zero, size: size)
+        ray.anchorPoint = CGPoint(x: 0.5, y: 0)
+        return ray
+    }
+
     private func place(_ layer: CALayer, _ frame: CGRect) {
         layer.frame = frame
         scene.addSublayer(layer)
     }
 
-    private func draw(_ size: CGSize, _ work: (CGContext) -> Void) -> UIImage {
+    private func draw(_ size: CGSize, scale: Double? = nil, _ work: (CGContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = detail
+        format.scale = scale ?? detail
         format.preferredRange = .standard
         return UIGraphicsImageRenderer(size: size, format: format).image { work($0.cgContext) }
     }

@@ -71,10 +71,10 @@ extension Theme {
 
     static let sea = Theme(
         id: "sea", name: "Deep Sea", scene: .sea, board: UIColor(hex: 0x05405e),
-        key: UIColor(hex: 0x0a5a78, alpha: 0.68), function: UIColor(hex: 0x032a42, alpha: 0.72), pressed: UIColor(hex: 0x2f9db5), text: UIColor(hex: 0xeafffb),
+        key: UIColor(hex: 0x1f86a3, alpha: 0.62), function: UIColor(hex: 0x021b2e, alpha: 0.62), pressed: UIColor(hex: 0x2f9db5), text: UIColor(hex: 0xeafffb),
         accent: UIColor(hex: 0x7ff0e0), onAccent: UIColor(hex: 0x02252e),
         panel: UIColor(hex: 0x04344e, alpha: 0.9), dim: UIColor(hex: 0xa6d8de),
-        popup: UIColor(hex: 0x7ff0e0), popupText: UIColor(hex: 0x02252e), corner: 12)
+        popup: UIColor(hex: 0x7ff0e0), popupText: UIColor(hex: 0x02252e), corner: 12, edge: UIColor(hex: 0xb8fff4, alpha: 0.22))
 
     static let sunset = Theme(
         id: "sunset", name: "Neon Drive", scene: .sunset, board: UIColor(hex: 0x1a0633),
