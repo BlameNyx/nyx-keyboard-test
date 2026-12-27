@@ -1,6 +1,6 @@
 import UIKit
 
-/// One emoji. The panel and the search results both use it.
+/// One emoji in the panel.
 final class EmojiCell: UICollectionViewCell {
     let label = UILabel()
     override var isHighlighted: Bool { didSet { label.transform = isHighlighted ? CGAffineTransform(scaleX: 1.25, y: 1.25) : .identity } }
@@ -25,22 +25,16 @@ final class EmojiCell: UICollectionViewCell {
 }
 
 /// Takes the strip's place: what's typed, and what that finds. The keys below it write in here.
-final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
+final class EmojiSearch: UIView {
     var question = "" { didSet { look() } }
     private(set) var results: [String] = []
     private let words = EmojiWords.load()
     private let theme: Theme, language: () -> Page, pick: (String) -> Void
     private let line = UILabel(), nothing = UILabel()
-    private let list: UICollectionView
-    private var hold: ToneHold?
+    private let list = ResultRow()
 
     init(theme: Theme, language: @escaping () -> Page, close: @escaping () -> Void, pick: @escaping (String) -> Void) {
         (self.theme, self.language, self.pick) = (theme, language, pick)
-        let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .horizontal
-        layout.minimumLineSpacing = 0
-        layout.itemSize = CGSize(width: 40, height: Apple.strip - 4)
-        list = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: .zero)
 
         let smiley = UIButton(type: .custom)
@@ -66,19 +60,19 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
         inside.translatesAutoresizingMaskIntoConstraints = false
         field.addSubview(inside)
 
-        list.backgroundColor = .clear
-        list.showsHorizontalScrollIndicator = false
-        list.semanticContentAttribute = .forceLeftToRight
-        // iOS blurs the whole row otherwise.
-        for edge in [list.topEdgeEffect, list.bottomEdgeEffect, list.leftEdgeEffect, list.rightEdgeEffect] { edge.isHidden = true }
-        list.register(EmojiCell.self, forCellWithReuseIdentifier: "emoji")
-        list.dataSource = self
-        list.delegate = self
+        list.theme = theme
+        list.pick = { [weak self] emoji in
+            guard let self else { return }
+            self.pick(emoji)
+            // In a new tone: the row and return should know it too.
+            if !results.contains(emoji) { look() }
+        }
         nothing.text = "Nothing found"
         nothing.font = theme.font(15)
         nothing.textColor = theme.dim
         nothing.textAlignment = .center
-        list.backgroundView = nothing
+        nothing.isUserInteractionEnabled = false
+        nothing.translatesAutoresizingMaskIntoConstraints = false
 
         let row = UIStackView(arrangedSubviews: [smiley, field, list])
         row.spacing = 6
@@ -86,7 +80,10 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
         row.frame = bounds
         row.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(row)
+        addSubview(nothing)
         NSLayoutConstraint.activate([
+            nothing.centerXAnchor.constraint(equalTo: list.centerXAnchor),
+            nothing.centerYAnchor.constraint(equalTo: list.centerYAnchor),
             smiley.widthAnchor.constraint(equalToConstant: 50),
             field.widthAnchor.constraint(equalToConstant: 132),
             inside.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
@@ -94,10 +91,6 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
             inside.topAnchor.constraint(equalTo: field.topAnchor),
             inside.bottomAnchor.constraint(equalTo: field.bottomAnchor),
         ])
-        hold = ToneHold(list, theme: theme, emoji: { [weak self] in self?.results[$0.item] ?? "" }, pick: { [weak self] in
-            self?.pick($0)
-            self?.look()
-        })
         look()
     }
 
@@ -106,10 +99,9 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
     /// Before the first letter it shows the ones used last.
     private func look() {
         let isEmpty = question.allSatisfy(\.isWhitespace), isHebrew = language() == .hebrew
-        results = isEmpty ? Remembered.recent : words.find(question).map(Remembered.worn)
+        results = isEmpty ? Remembered.recent : words.find(question, most: 24).map(Remembered.worn)
         nothing.isHidden = isEmpty || !results.isEmpty
-        list.reloadData()
-        list.contentOffset = .zero
+        list.show(results)
 
         let side = NSMutableParagraphStyle()
         side.baseWritingDirection = isHebrew ? .rightToLeft : .leftToRight
@@ -122,16 +114,108 @@ final class EmojiSearch: UIView, UICollectionViewDataSource, UICollectionViewDel
         line.attributedText = text
         line.accessibilityLabel = question
     }
+}
 
-    func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int { results.count }
+/// The results, one after the other. They're controls and not a collection view: up here in the strip, iOS 27.3 lit up
+/// a touched cell but then neither selected it nor let a long press begin.
+private final class ResultRow: UIScrollView {
+    var theme = Theme.apple
+    var pick: (String) -> Void = { _ in }
+    private var buttons: [ResultButton] = []
 
-    func collectionView(_: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
-        let cell = list.dequeueReusableCell(withReuseIdentifier: "emoji", for: path) as! EmojiCell
-        cell.show(results[path.item], size: 27)
-        return cell
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        showsHorizontalScrollIndicator = false
+        delaysContentTouches = false
+        // iOS blurs the whole row otherwise.
+        for edge in [topEdgeEffect, bottomEdgeEffect, leftEdgeEffect, rightEdgeEffect] { edge.isHidden = true }
     }
 
-    func collectionView(_: UICollectionView, didSelectItemAt path: IndexPath) { pick(results[path.item]) }
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    func show(_ emoji: [String]) {
+        while buttons.count < emoji.count {
+            let button = ResultButton(theme) { [weak self] in self?.pick($0) }
+            buttons.append(button)
+            addSubview(button)
+        }
+        for (i, button) in buttons.enumerated() {
+            button.isHidden = i >= emoji.count
+            button.emoji = i < emoji.count ? emoji[i] : ""
+        }
+        contentOffset = .zero
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = 40.0
+        for (i, button) in buttons.enumerated() { button.frame = CGRect(x: width * Double(i), y: 0, width: width, height: bounds.height) }
+        contentSize = CGSize(width: width * Double(buttons.filter { !$0.isHidden }.count), height: bounds.height)
+    }
+
+    /// A swipe that starts on an emoji scrolls, but not while its tones are open.
+    override func touchesShouldCancel(in view: UIView) -> Bool { (view as? ResultButton)?.isChoosing != true }
+}
+
+private final class ResultButton: UIControl {
+    var emoji = "" { didSet { label.text = emoji; accessibilityLabel = emoji } }
+    var isChoosing: Bool { picker != nil }
+    override var isHighlighted: Bool { didSet { label.transform = isHighlighted ? CGAffineTransform(scaleX: 1.2, y: 1.2) : .identity } }
+    private let label = UILabel()
+    private let theme: Theme, pick: (String) -> Void
+    private var waiting: Timer?
+    private weak var picker: TonePicker?
+
+    init(_ theme: Theme, pick: @escaping (String) -> Void) {
+        (self.theme, self.pick) = (theme, pick)
+        super.init(frame: .zero)
+        label.font = .systemFont(ofSize: 27)
+        label.textAlignment = .center
+        label.isUserInteractionEnabled = false
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        label.frame = bounds
+        addSubview(label)
+        isAccessibilityElement = true
+        accessibilityTraits = .keyboardKey
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    override func beginTracking(_ touch: UITouch, with _: UIEvent?) -> Bool {
+        let start = touch.location(in: board)
+        let timer = Timer(timeInterval: ToneHold.wait, repeats: false) { [weak self] _ in self?.openTones(from: start) }
+        RunLoop.main.add(timer, forMode: .common)
+        waiting?.invalidate()
+        waiting = timer
+        return true
+    }
+
+    private func openTones(from start: CGPoint) {
+        guard let board else { return }
+        picker = TonePicker.open(emoji, theme: theme, over: convert(bounds, to: board), from: start, on: board, pick: pick)
+    }
+
+    override func continueTracking(_ touch: UITouch, with _: UIEvent?) -> Bool {
+        picker.map { $0.follow(touch.location(in: $0)) }
+        return true
+    }
+
+    override func endTracking(_ touch: UITouch?, with _: UIEvent?) {
+        waiting?.invalidate()
+        if let picker {
+            if let touch { picker.release(touch.location(in: picker)) }
+        } else if let touch, bounds.insetBy(dx: -8, dy: -12).contains(touch.location(in: self)) {
+            pick(emoji)
+        }
+    }
+
+    override func cancelTracking(with _: UIEvent?) {
+        waiting?.invalidate()
+        picker?.removeFromSuperview()
+    }
+
+    override func accessibilityActivate() -> Bool { pick(emoji); return true }
 }
 
 /// The search field on top of the emoji. It only opens the search.
@@ -165,6 +249,7 @@ private extension UIImage {
 
 /// Holding an emoji that has skin tones shows them. Slide to one and let go, or let go first and tap one.
 final class ToneHold: NSObject {
+    static let wait = 0.35
     private weak var list: UICollectionView?
     private let theme: Theme, emoji: (IndexPath) -> String, pick: (String) -> Void
     private weak var picker: TonePicker?
@@ -174,23 +259,15 @@ final class ToneHold: NSObject {
         (self.list, self.theme, self.emoji, self.pick) = (list, theme, emoji, pick)
         super.init()
         let press = UILongPressGestureRecognizer(target: self, action: #selector(held))
-        press.minimumPressDuration = 0.35
+        press.minimumPressDuration = Self.wait
         list.addGestureRecognizer(press)
     }
 
     @objc private func held(_ press: UILongPressGestureRecognizer) {
         switch press.state {
         case .began:
-            guard let list, let path = list.indexPathForItem(at: press.location(in: list)), let cell = list.cellForItem(at: path),
-                  let board = list.board, Tone.has(emoji(path)) else { return }
-            let plain = Emoji.plain(emoji(path))
-            let new = TonePicker(plain, theme: theme, over: cell.convert(cell.bounds, to: board), from: press.location(in: board)) { [pick] tone in
-                Remembered.setTone(tone, of: plain)
-                pick(Tone.wear(plain, tone))
-            }
-            new.frame = board.bounds
-            board.addSubview(new)
-            picker = new
+            guard let list, let path = list.indexPathForItem(at: press.location(in: list)), let cell = list.cellForItem(at: path), let board = list.board else { return }
+            picker = TonePicker.open(emoji(path), theme: theme, over: cell.convert(cell.bounds, to: board), from: press.location(in: board), on: board, pick: pick)
         case .changed: picker.map { $0.follow(press.location(in: $0)) }
         case .ended: picker.map { $0.release(press.location(in: $0)) }
         default: picker?.removeFromSuperview()
@@ -212,7 +289,20 @@ final class TonePicker: UIView {
     private var hasMoved = false
     private var chosen: Int? { didSet { if chosen != oldValue { paint() } } }
 
-    init(_ emoji: String, theme: Theme, over: CGRect, from start: CGPoint, pick: @escaping (Int) -> Void) {
+    /// Nil for an emoji without tones. `pick` gets it in its new tone, which is remembered by then.
+    static func open(_ emoji: String, theme: Theme, over: CGRect, from start: CGPoint, on board: UIView, pick: @escaping (String) -> Void) -> TonePicker? {
+        guard Tone.has(emoji) else { return nil }
+        let plain = Emoji.plain(emoji)
+        let picker = TonePicker(plain, theme: theme, over: over, from: start) { tone in
+            Remembered.setTone(tone, of: plain)
+            pick(Tone.wear(plain, tone))
+        }
+        picker.frame = board.bounds
+        board.addSubview(picker)
+        return picker
+    }
+
+    private init(_ emoji: String, theme: Theme, over: CGRect, from start: CGPoint, pick: @escaping (Int) -> Void) {
         (self.theme, self.over, self.start, self.pick) = (theme, over, start, pick)
         super.init(frame: .zero)
         bubble.effect = theme.blursPopup ? UIBlurEffect(style: .systemMaterial) : nil
