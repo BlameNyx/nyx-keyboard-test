@@ -424,6 +424,7 @@ final class Backdrop: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         layer.masksToBounds = true
+        layer.cornerCurve = .continuous
         flashes.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         for part in [scene, flashes] { addSubview(part) }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.fade() }
@@ -448,7 +449,9 @@ final class Backdrop: UIView {
         guard scene.theme.scene != .none, bounds.height > 0 else { layer.mask = nil; return }
         // A long fade needs a gray that the letters can be read on too: a dark theme on a dark iPhone.
         let isAlike = scene.theme.isLight == (traitCollection.userInterfaceStyle != .dark)
-        let reach = (isAlike ? 32 : 9) / bounds.height
+        // A light theme on a dark iPhone stays a card instead, with round corners and soft edges.
+        layer.cornerRadius = isAlike ? 0 : 20
+        let reach = (isAlike ? 32 : 15) / bounds.height
         let mask = layer.mask as? CAGradientLayer ?? CAGradientLayer()
         CATransaction.begin()
         CATransaction.setDisableActions(true)

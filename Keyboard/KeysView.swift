@@ -68,7 +68,7 @@ final class KeysView: UIView {
             view.layer.cornerRadius = theme.corner
             view.layer.borderWidth = theme.edge == nil ? 0 : 1
             view.layer.borderColor = theme.edge?.cgColor
-            if theme.hasLights, case .type = key.job { addLight(to: view, at: key.frame.midX) }
+            if theme.hasLights, hasLight(key.job) { addLight(to: view, at: key.frame.midX) }
             view.layer.cornerCurve = .continuous
             view.isUserInteractionEnabled = false
             insertSubview(view, belowSubview: effects)
@@ -95,6 +95,11 @@ final class KeysView: UIView {
         case .type, .space: theme.key
         default: theme.function
         }
+    }
+
+    private func hasLight(_ job: Key.Job) -> Bool {
+        if case .type = job { return true }
+        return job == .space
     }
 
     /// A colored line at the bottom of the key.

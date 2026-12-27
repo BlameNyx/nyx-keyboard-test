@@ -65,10 +65,10 @@ extension Theme {
 
     static let stage = Theme(
         id: "stage", name: "Stage", scene: .stage, board: UIColor(hex: 0x0b0b0b),
-        key: UIColor(hex: 0x1d1c20, alpha: 0.8), function: UIColor(hex: 0x0e0d10, alpha: 0.82), pressed: UIColor(hex: 0x5a5a5a), text: .white,
+        key: UIColor(hex: 0x2a2930, alpha: 0.82), function: UIColor(hex: 0x0e0d10, alpha: 0.82), pressed: UIColor(hex: 0x5a5a5a), text: .white,
         accent: UIColor(hex: 0xffb42e), onAccent: UIColor(hex: 0x1c1200),
         panel: UIColor(hex: 0x1b1b1b, alpha: 0.9), dim: UIColor(hex: 0xc4bfb7),
-        popup: .white, popupText: UIColor(hex: 0x060606), corner: 8, hasLights: true)
+        popup: .white, popupText: UIColor(hex: 0x060606), corner: 8, edge: UIColor(white: 1, alpha: 0.12), hasLights: true)
 
     static let terminal = Theme(
         id: "terminal", name: "Terminal", scene: .rain, board: UIColor(hex: 0x061509),
