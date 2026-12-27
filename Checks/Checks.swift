@@ -1,6 +1,7 @@
 import XCTest
 
-/// Turns the keyboard on like a person would, types with it, and runs the sharing test with Full Access off and on.
+/// Turns the keyboard on like a person would, types with it, opens its tools, and runs the sharing test with Full Access on.
+/// Each test starts on its own fresh iPhone, so they can run at the same time.
 /// The pictures are looked at by hand, next to Apple's keyboard.
 final class Checks: XCTestCase {
     private let app = XCUIApplication()
@@ -22,22 +23,35 @@ final class Checks: XCTestCase {
         add(file)
     }
 
-    func test1Typing() {
+    /// Adds the keyboard in Settings, once.
+    private func addKeyboard() -> Bool {
         app.launch()
         wait(2); shot("01-app")
         settings.launch()
-        for row in ["General", "Keyboard", "Keyboards", "Add New Keyboard", "Keyboard Test"] { guard open(row) else { return } }
+        for row in ["General", "Keyboard", "Keyboards", "Add New Keyboard", "Keyboard Test"] { guard open(row) else { return false } }
         shot("03-keyboards")
+        return true
+    }
+
+    func testTyping() {
+        guard addKeyboard() else { return }
         app.activate(); wait(1)
         openKeyboard()
         shot("02-access-off"); note("tree", app.debugDescription)
         type()
+        habits()
         note("verdict-off", verdict)
     }
 
-    func test2FullAccess() {
-        settings.terminate(); settings.launch()
-        for row in ["General", "Keyboard", "Keyboards"] { guard open(row) else { return } }
+    func testTools() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        tools()
+    }
+
+    func testFullAccess() {
+        guard addKeyboard() else { return }
         guard open("Keyboard Test") else { return }
         flip("Allow Full Access")
         for from in [settings, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
@@ -80,8 +94,6 @@ final class Checks: XCTestCase {
         for key in ["ש", "ל", "ו", "ם"] { press(key) }
         press("123"); wait(0.7); shot("08-numbers")
         note("typed", typed)
-        habits()
-        tools()
     }
 
     private var typed: String { app.textFields["field"].value as? String ?? "" }
@@ -182,7 +194,12 @@ final class Checks: XCTestCase {
 
     /// Taps the field and goes around with the globe until our strip is there.
     private func openKeyboard() {
-        app.textFields["field"].tap(); wait(2)
+        // Coming back from Settings, a tap can get lost.
+        for _ in 0 ..< 4 {
+            app.textFields["field"].tap()
+            if app.buttons["Nyxlight bar"].waitForExistence(timeout: 3) || app.keyboards.firstMatch.exists { break }
+        }
+        wait(1)
         for i in 0 ..< 4 where !app.buttons["Nyxlight bar"].exists {
             shot("switching-\(i)")
             let globe = app.buttons["Next keyboard"]

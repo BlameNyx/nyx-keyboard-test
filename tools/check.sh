@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs the checks on a simulated iPhone 15 Pro Max and leaves the pictures in out/shots.zip.
+# Runs one check, such as testTyping, on a simulated iPhone 15 Pro Max and leaves the pictures in out/shots-testTyping.zip.
 set -uo pipefail
+test=$1
 mkdir -p out
 # By name: the list also has a runtime for one single newer iPhone.
 runtime=com.apple.CoreSimulator.SimRuntime.iOS-27-2
@@ -15,7 +16,7 @@ xcrun simctl ui "$phone" appearance dark
 # The simulator hides the keyboard on screen when it thinks the Mac's own is connected.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcodebuild test-without-building -project KeyboardTest.xcodeproj -scheme KeyboardTest -destination "id=$phone" -derivedDataPath build-sim \
-  -resultBundlePath Checks.xcresult > out/test.log 2>&1
+  -only-testing:"Checks/Checks/$test" -resultBundlePath Checks.xcresult > out/test.log 2>&1
 result=$?
 grep -E "Test Case .*(passed|failed)|error:" out/test.log | sort -u | head -30
 xcrun xcresulttool export attachments --path Checks.xcresult --output-path shots
@@ -28,5 +29,5 @@ for test in json.load(open('shots/manifest.json')):
         shutil.copy('shots/' + a['exportedFileName'], 'out/shots/' + stem.split('_')[0] + ext)
         if ext == '.txt' and stem.startswith(('verdict', 'typed')): print(stem.split('_')[0] + ':', open('shots/' + a['exportedFileName']).read())
 PY
-(cd out && zip -qr shots.zip shots && rm -r shots)
+(cd out && zip -qr "shots-$test.zip" shots && rm -r shots && for log in *.log; do mv "$log" "$test-$log"; done)
 exit $result
