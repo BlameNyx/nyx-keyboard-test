@@ -1,0 +1,8 @@
+App/Info.plist
+Keyboard/Info.plist
+*.xcodeproj
+build/
+.DS_Store
+*.ipa
+out/
+Payload/

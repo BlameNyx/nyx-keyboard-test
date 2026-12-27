@@ -1,0 +1,31 @@
+name: Build
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build the app
+        run: tools/build.sh
+      - name: Leave it in the dev release
+        if: always()
+        run: |
+          gh release view dev > /dev/null 2>&1 || gh release create dev --prerelease --title "Newest build" \
+            --notes "KeyboardTest.ipa has no certificate: a signing service signs it for your iPhone."
+          gh release upload dev out/* --clobber
