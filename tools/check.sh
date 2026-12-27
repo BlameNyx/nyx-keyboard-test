@@ -15,9 +15,11 @@ xcrun simctl bootstatus "$phone" -b > /dev/null
 xcrun simctl ui "$phone" appearance dark
 # The simulator hides the keyboard on screen when it thinks the Mac's own is connected.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+xcrun simctl io "$phone" recordVideo --codec=h264 --force "out/film-$test.mov" > /dev/null 2>&1 & film=$!
 xcodebuild test-without-building -project KeyboardTest.xcodeproj -scheme KeyboardTest -destination "id=$phone" -derivedDataPath build-sim \
   -only-testing:"Checks/Checks/$test" -resultBundlePath Checks.xcresult > out/test.log 2>&1
 result=$?
+kill -INT $film; wait $film
 grep -E "Test Case .*(passed|failed)|error:" out/test.log | sort -u | head -30
 xcrun xcresulttool export attachments --path Checks.xcresult --output-path shots
 python3 - <<'PY'

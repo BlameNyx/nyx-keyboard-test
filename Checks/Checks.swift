@@ -75,6 +75,34 @@ final class Checks: XCTestCase {
         ownSnippet()
     }
 
+    /// Not a test of ours: Apple's own keyboard, filmed for its pop-up and timing. Our keyboard gets the same taps.
+    func testApple() {
+        app.launch(); wait(2)
+        app.textFields["field"].tap(); wait(2)
+        shot("50-apple-rest")
+        measure("apple")
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        measure("ours")
+    }
+
+    /// By place, so that both keyboards get exactly the same fingers.
+    private func measure(_ who: String) {
+        func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        // Q and P at the sides, T on the first row, G on the second, V on the third.
+        for (name, x, y) in [("q", 24.7, 659.0), ("t", 193.8, 659), ("p", 405.5, 659), ("g", 215, 715), ("a", 45.8, 715), ("v", 215, 771), ("space", 215, 827), ("delete", 399, 771)] {
+            let done = expectation(description: name)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.9) { self.shot("5-\(who)-\(name)"); done.fulfill() }
+            at(x, y).press(forDuration: name == "delete" ? 1.4 : 2)
+            wait(for: [done], timeout: 6)
+            wait(0.6)
+        }
+        // Quick taps, for the film: how long does a letter stay?
+        wait(1)
+        for x in [215.0, 257, 172] { at(x, 715).tap(); wait(0.8) }
+    }
+
     /// One written in the app shows up in the keyboard.
     private func ownSnippet() {
         app.terminate(); app.launch(); wait(1)
