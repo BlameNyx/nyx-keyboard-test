@@ -31,7 +31,8 @@ targets:
     dependencies:
       - target: TestKeyboard
         embed: true
-    scheme: {}
+    scheme:
+      testTargets: [Checks]
   TestKeyboard:
     type: app-extension
     platform: iOS
@@ -55,3 +56,13 @@ targets:
             PrefersRightToLeft: false
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
+  Checks:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Checks]
+    dependencies:
+      - target: KeyboardTest
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.yhirsh.keyboardtest.checks

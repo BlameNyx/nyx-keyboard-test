@@ -6,3 +6,6 @@ build/
 *.ipa
 out/
 Payload/
+build-sim/
+shots/
+*.xcresult

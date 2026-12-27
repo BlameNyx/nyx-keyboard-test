@@ -11,6 +11,7 @@ struct TestScreen: View {
     @State private var problem: String?
     @State private var answer: String?
     @State private var text = ""
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Form {
@@ -19,10 +20,13 @@ struct TestScreen: View {
                 if let problem { Text(problem).foregroundStyle(.red) }
                 Button("New number", action: send)
             }
-            Section("2. Tap here, switch to Keyboard Test with the globe") {
+            Section("2. Turn the keyboard on, under Keyboards") {
+                Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+            }
+            Section("3. Tap here, switch to Keyboard Test with the globe") {
                 TextField("Tap here", text: $text).accessibilityIdentifier("field")
             }
-            Section("3. Did the keyboard answer?") {
+            Section("4. Did the keyboard answer?") {
                 Text(verdict).bold().accessibilityIdentifier("verdict")
             }
             Section("What the signing left us") {
