@@ -136,7 +136,12 @@ final class Checks: XCTestCase {
 
     /// Taps the field and goes around with the globe until our strip is there.
     private func openKeyboard() {
-        app.textFields["field"].tap(); wait(2)
+        // Coming back from Settings, a tap can get lost.
+        for _ in 0 ..< 4 {
+            app.textFields["field"].tap()
+            if app.buttons["strip"].waitForExistence(timeout: 3) || app.keyboards.firstMatch.exists { break }
+        }
+        wait(1)
         for i in 0 ..< 4 where !app.buttons["strip"].exists {
             shot("switching-\(i)")
             let globe = app.buttons["Next keyboard"]
