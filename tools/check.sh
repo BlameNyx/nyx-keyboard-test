@@ -2,9 +2,8 @@
 # Runs the checks on a simulated iPhone 15 Pro Max and leaves the pictures in out/shots.zip.
 set -uo pipefail
 mkdir -p out
-runtime=$(xcrun simctl list runtimes available -j | python3 -c "
-import json, sys
-print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['identifier'].split('.')[-1].startswith('iOS-27')][-1])")
+# By name: the list also has a runtime for one single newer iPhone.
+runtime=com.apple.CoreSimulator.SimRuntime.iOS-27-2
 phone=$(xcrun simctl create Tester com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max "$runtime") || { xcrun simctl list; exit 1; }
 echo "iPhone 15 Pro Max on $runtime: $phone"
 xcrun simctl boot "$phone"
