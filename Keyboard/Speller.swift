@@ -15,7 +15,7 @@ final class Speller {
     private let isHebrew: Bool
     /// What it costs to have hit one letter instead of another.
     private var swap: [[Int]]
-    private let hyphen: UInt8
+    private let hyphen: UInt8, quote: UInt8
     private static let none = 10_000
 
     init(_ lexicon: Lexicon, isHebrew: Bool) {
@@ -24,6 +24,7 @@ final class Speller {
         self.lexicon = lexicon
         self.isHebrew = isHebrew
         hyphen = lexicon.encode("'")![0]
+        quote = isHebrew ? lexicon.encode("\"")![0] : 0 // no letter has 0
         var place: [UInt8: (x: Double, y: Double)] = [:]
         for (y, row) in rows.enumerated() {
             for (x, letter) in row.0.enumerated() { place[lexicon.encode(String(letter))![0]] = (row.1 + Double(x), Double(y) * 1.32) }
@@ -147,8 +148,9 @@ final class Speller {
         // How likely is it that this was meant just as it is?
         let isOwn = own.contains(lower)
         // A Hebrew word can't end like that.
-        let isUnfinished = isHebrew && n >= 3 && "כמנצ".contains(lower.last!)
-        let isKnown = isOwn || Speller.slang.contains(lower) || !isUnfinished && ( exact?.flags.contains(.sure) == true || glued >= 110)
+        let isShort = isHebrew && codes.dropLast().contains(quote) // אח״כ
+        let isUnfinished = isHebrew && n >= 3 && !isShort && "כמנצ".contains(lower.last!)
+        let isKnown = isOwn || Speller.slang.contains(lower) || !isUnfinished && (isShort || exact.map { $0.flags.contains(.sure) || $0.common >= 90 } == true || glued >= 110)
         let isDrawnOut = n >= 3 && codes.suffix(3).allSatisfy { $0 == codes[n - 1] } // heyyy
         // The lists come from what people really type, so they hold the usual typos too. In English a dictionary tells those apart,
         // in Hebrew a rare word may well be right, so there it takes a much better one to replace it.

@@ -23,6 +23,18 @@ for (speller, letters) in [(english, "etaoinshrq'"), (hebrew, "והבלמשכא�
     for length in 1 ... 30 { for _ in 0 ..< 12 { _ = speller.answer(String((0 ..< length).map { _ in letters.randomElement(using: &dice)! })) } }
 }
 if english.answer("tomo") != Speller.Answer(fix: nil, others: english.answer("tomo").others) || english.answer("tomo").others.first != "tomorrow" { wrong += 1; print("WRONG tomo:", english.answer("tomo")) }
+// Every single common word stays as it is, but for capitals and a left out apostrophe.
+for (language, speller) in [("en", english), ("he", hebrew)] {
+    let lexicon = Lexicon(language, file: URL(fileURLWithPath: "\(folder)/Keyboard/Words/\(language).words"))!
+    var common: [String] = [], seen = 0
+    lexicon.each { if $0.common >= 95 { common.append(lexicon.decode($0.codes)) } }
+    for word in common {
+        guard let fix = speller.answer(word).fix, fix.lowercased().filter({ $0 != "'" }) != word.filter({ $0 != "'" }) else { continue }
+        if language == "he", "כמנצ".contains(word.last!) { continue } // forgot the final letter
+        seen += 1; wrong += 1; print("WRONG \(word) became \(fix)")
+    }
+    print("\(language): \(common.count) common words, \(seen) changed")
+}
 print("Odd words done in \(Int(Date().timeIntervalSince(start))) s")
 
 // Common words must stay, and the same words with one slip of the finger should come back.
