@@ -163,7 +163,7 @@ final class KeysView: UIView {
         case .letters: return text(hebrew ? "אבג" : "ABC", 18)
         case .language: return text(hebrew ? "EN" : "עב", 18, "language")
         case .space:
-            let space = SpaceFace(name: text(hebrew ? "עברית" : "English", 17), sign: text(hebrew ? "א" : "EN", 14))
+            let space = SpaceFace(name: text(hebrew ? "עברית" : "English", 17), sign: text(hebrew ? "א" : "A", 14))
             space.clipsToBounds = true
             return named(space, "space")
         case .enter:
