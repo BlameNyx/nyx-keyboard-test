@@ -1,0 +1,112 @@
+import UIKit
+
+enum Tool: CaseIterable {
+    case bar, emoji, snippets, themes
+
+    var name: String {
+        switch self {
+        case .bar: "Nyxlight bar"
+        case .emoji: "Emoji"
+        case .snippets: "Snippets"
+        case .themes: "Themes"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .bar: "moon"
+        case .emoji: "face.smiling"
+        case .snippets: "bolt"
+        case .themes: "paintpalette"
+        }
+    }
+}
+
+/// The row above the keys: a button for each tool, or the Nyxlight bar once that is open.
+final class StripView: UIView {
+    var theme = Theme.apple { didSet { paint() } }
+    var open: Tool? { didSet { paint() } }
+    /// What's typed in the bar.
+    var question = "" { didSet { showQuestion() } }
+    var choose: (Tool) -> Void = { _ in }
+    var takeAnswer: () -> Void = {}
+
+    private let buttons = Tool.allCases.map { tool in (tool: tool, button: UIButton(type: .custom)) }
+    private let line = UILabel()
+    private let answer = UIButton(type: .custom)
+    private let row = UIStackView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        // The same order on a phone in Hebrew.
+        row.semanticContentAttribute = .forceLeftToRight
+        row.spacing = 6
+        row.frame = bounds
+        row.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(row)
+        for (tool, button) in buttons {
+            button.accessibilityLabel = tool.name
+            button.layer.cornerCurve = .continuous
+            button.addAction(UIAction { [weak self] _ in self?.choose(tool) }, for: .touchUpInside)
+            row.addArrangedSubview(button)
+        }
+        line.accessibilityIdentifier = "question"
+        line.lineBreakMode = .byTruncatingHead
+        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        answer.accessibilityIdentifier = "answer"
+        answer.layer.cornerCurve = .continuous
+        answer.setContentHuggingPriority(.required, for: .horizontal)
+        answer.addAction(UIAction { [weak self] _ in self?.takeAnswer() }, for: .touchUpInside)
+        row.addArrangedSubview(line)
+        row.addArrangedSubview(answer)
+        buttons[0].button.widthAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
+        paint()
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    private func paint() {
+        let isBar = open == .bar
+        row.distribution = isBar ? .fill : .fillEqually
+        for (tool, button) in buttons {
+            button.isHidden = isBar && tool != .bar
+            button.setContentHuggingPriority(isBar ? .required : .defaultLow, for: .horizontal)
+            let isOpen = tool == open
+            button.setImage(UIImage(systemName: isOpen ? tool.symbol + ".fill" : tool.symbol,
+                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)), for: .normal)
+            button.tintColor = isOpen ? theme.onAccent : theme.text
+            button.backgroundColor = isOpen ? theme.accent : .clear
+            button.layer.cornerRadius = theme.corner
+            button.accessibilityTraits = isOpen ? [.button, .selected] : .button
+        }
+        line.isHidden = !isBar
+        answer.layer.cornerRadius = theme.corner
+        showQuestion()
+    }
+
+    private func showQuestion() {
+        let isEmpty = question.isEmpty
+        let text = NSMutableAttributedString(string: isEmpty ? "" : "\u{200E}" + question, attributes: [.foregroundColor: theme.text, .font: theme.font(18, .semibold)])
+        text.append(NSAttributedString(string: "|", attributes: [.foregroundColor: theme.accent, .font: theme.font(18)]))
+        if isEmpty { text.append(NSAttributedString(string: " 240 + 18%", attributes: [.foregroundColor: theme.dim, .font: theme.font(16)])) }
+        line.attributedText = text
+        line.accessibilityLabel = question
+
+        let result = Maths.answer(question)
+        answer.isHidden = open != .bar || result == nil
+        var look = UIButton.Configuration.plain()
+        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        var title: String, canTake = false
+        switch result {
+        case .number(let number): title = "= \(number)"; canTake = true
+        case .divideByZero: title = "Can’t divide by 0"
+        case nil: title = ""
+        }
+        look.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: theme.font(17, .semibold), .foregroundColor: canTake ? theme.onAccent : theme.dim]))
+        look.titleLineBreakMode = .byTruncatingTail
+        answer.configuration = look
+        answer.backgroundColor = canTake ? theme.accent : .clear
+        answer.isUserInteractionEnabled = canTake
+        answer.accessibilityLabel = title
+    }
+}

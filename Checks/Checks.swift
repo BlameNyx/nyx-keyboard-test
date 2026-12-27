@@ -51,6 +51,21 @@ final class Checks: XCTestCase {
         wait(2); shot("05-access-on-keyboard")
         note("verdict-on", verdict)
         XCTAssertTrue(verdict.hasPrefix("YES"), verdict)
+        ownSnippet()
+    }
+
+    /// One written in the app shows up in the keyboard.
+    private func ownSnippet() {
+        app.terminate(); app.launch(); wait(1)
+        for _ in 0 ..< 4 where !app.buttons["Snippets"].isHittable { app.swipeUp(velocity: .slow); wait(1) }
+        tap("Snippets"); tap("New snippet")
+        let texts = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Text to put in'"))
+        let field = texts.element(boundBy: texts.count - 1)
+        field.tap(); wait(1); field.typeText("made in the app"); wait(1)
+        shot("40-app-snippets")
+        app.terminate(); app.launch(); openKeyboard()
+        tap("Snippets"); wait(0.5); shot("41-own-snippet")
+        XCTAssertTrue(app.descendants(matching: .any)["made in the app"].firstMatch.exists, "The new snippet isn't in the keyboard")
     }
 
     private var verdict: String {
@@ -64,16 +79,47 @@ final class Checks: XCTestCase {
         press("language"); wait(0.7); shot("07-hebrew")
         for key in ["ש", "ל", "ו", "ם"] { press(key) }
         press("123"); wait(0.7); shot("08-numbers")
-        let strip = app.buttons["strip"]
-        if strip.exists { strip.tap(); wait(0.7); shot("09-details"); strip.tap() }
         note("typed", typed)
         habits()
+        tools()
     }
 
     private var typed: String { app.textFields["field"].value as? String ?? "" }
 
     private func key(_ name: String) -> XCUIElement? {
         app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", name)).allElementsBoundByIndex.last(where: \.isHittable)
+    }
+
+    /// Everything that opens from the strip.
+    private func tools() {
+        tap("Nyxlight bar"); shot("20-bar-empty")
+        for key in ["2", "4", "0", "+", "1", "8", "%"] { press(key) }
+        shot("21-bar")
+        XCTAssertEqual(app.buttons["answer"].label, "= 283.2")
+        app.buttons["answer"].tap(); wait(0.5)
+        XCTAssertTrue(typed.contains("283.2"), typed)
+
+        tap("Emoji"); shot("22-emoji")
+        press("😂"); tap("Food"); shot("23-food"); press("🍕")
+        XCTAssertTrue(typed.contains("😂") && typed.contains("🍕"), typed)
+        tap("Emoji"); tap("Emoji"); shot("24-recent"); tap("Emoji")
+
+        tap("Snippets"); shot("25-snippets")
+        press("On my way, 10 minutes"); wait(0.5)
+        XCTAssertTrue(typed.contains("On my way, 10 minutes"), typed)
+
+        for (i, theme) in ["Midnight Moon", "Clear Glass", "Stage", "Terminal", "Your own, tap for a new color", "Like Apple's"].enumerated() {
+            tap("Themes"); press(theme)
+            if i == 0 { shot("26-themes") }
+            tap("Themes"); shot("3\(i)-theme")
+        }
+        note("typed-tools", typed)
+    }
+
+    private func tap(_ button: String) {
+        let found = app.buttons[button].firstMatch
+        if found.waitForExistence(timeout: 3) { found.tap() } else { XCTFail("No button \(button)") }
+        wait(0.6)
     }
 
     /// The small things that Apple's keyboard does by itself.
@@ -137,13 +183,13 @@ final class Checks: XCTestCase {
     /// Taps the field and goes around with the globe until our strip is there.
     private func openKeyboard() {
         app.textFields["field"].tap(); wait(2)
-        for i in 0 ..< 4 where !app.buttons["strip"].exists {
+        for i in 0 ..< 4 where !app.buttons["Nyxlight bar"].exists {
             shot("switching-\(i)")
             let globe = app.buttons["Next keyboard"]
             if globe.exists { globe.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.957)).tap() }
             wait(1.5)
         }
-        XCTAssertTrue(app.buttons["strip"].exists, "Our keyboard didn't come up")
+        XCTAssertTrue(app.buttons["Nyxlight bar"].exists, "Our keyboard didn't come up")
     }
 
     private func press(_ name: String) {

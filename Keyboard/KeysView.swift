@@ -15,6 +15,7 @@ final class KeysView: UIView {
     /// Holding space: how many letters to the right on screen.
     var slide: (Int) -> Void = { _ in }
     var feel: Feel?
+    var theme = Theme.apple { didSet { popup.paint(theme); rebuild() } }
 
     private struct Hold {
         var index: Int
@@ -47,8 +48,11 @@ final class KeysView: UIView {
         keys.forEach { $0.view.removeFromSuperview() }
         keys = page.keys.map { key in
             let view = face(key.job)
-            view.backgroundColor = Self.fill
-            view.layer.cornerRadius = Apple.corner
+            view.backgroundColor = fill(key.job)
+            view.layer.cornerRadius = theme.corner
+            view.layer.borderWidth = theme.edge == nil ? 0 : 1
+            view.layer.borderColor = theme.edge?.cgColor
+            if theme.hasLights, case .type = key.job { addLight(to: view, at: key.frame.midX) }
             view.layer.cornerCurve = .continuous
             view.isUserInteractionEnabled = false
             insertSubview(view, belowSubview: popup)
@@ -68,8 +72,24 @@ final class KeysView: UIView {
 
     // MARK: Looks
 
-    private static let fill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.17) : .white }
-    private static let pressed = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.36) : UIColor(white: 0.78, alpha: 1) }
+    private func fill(_ job: Key.Job) -> UIColor {
+        switch job {
+        case .type, .space: theme.key
+        default: theme.function
+        }
+    }
+
+    /// A colored line at the bottom of the key.
+    private func addLight(to view: UIView, at x: Double) {
+        let light = UIView()
+        light.backgroundColor = Theme.lights[min(Int(x / Apple.width * 10), 9)]
+        light.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(light)
+        NSLayoutConstraint.activate([
+            light.leadingAnchor.constraint(equalTo: view.leadingAnchor), light.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            light.bottomAnchor.constraint(equalTo: view.bottomAnchor), light.heightAnchor.constraint(equalToConstant: 3),
+        ])
+    }
 
     private func title(_ letter: String) -> String { page == .english && shift != .off ? letter.uppercased() : letter }
 
@@ -97,7 +117,8 @@ final class KeysView: UIView {
         func text(_ text: String, _ size: Double, _ name: String? = nil) -> UIView {
             let label = UILabel()
             label.text = text
-            label.font = .systemFont(ofSize: size)
+            label.font = theme.font(size)
+            label.textColor = theme.text
             label.textAlignment = .center
             label.clipsToBounds = true
             return named(label, name ?? text)
@@ -105,7 +126,7 @@ final class KeysView: UIView {
         func symbol(_ symbol: String, _ name: String) -> UIView {
             let image = UIImageView(image: Self.symbol(symbol))
             image.contentMode = .center
-            image.tintColor = .label
+            image.tintColor = theme.text
             return named(image, name)
         }
         let hebrew = language == .hebrew
@@ -128,14 +149,14 @@ final class KeysView: UIView {
             popup.show(title(letter), over: keys[i].view.frame, in: bounds)
         } else {
             keys[i].view.layer.removeAllAnimations()
-            keys[i].view.backgroundColor = Self.pressed
+            keys[i].view.backgroundColor = theme.pressed
         }
     }
 
     private func dim(_ i: Int, for touch: UITouch) {
         if popupOwner === touch { popupOwner = nil; popup.hide() }
-        guard keys.indices.contains(i), keys[i].view.backgroundColor != Self.fill else { return }
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) { [view = keys[i].view] in view.backgroundColor = Self.fill }
+        guard keys.indices.contains(i), case let fill = fill(keys[i].key.job), keys[i].view.backgroundColor != fill else { return }
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) { [view = keys[i].view] in view.backgroundColor = fill }
     }
 
     // MARK: Touches
@@ -302,7 +323,6 @@ private final class Popup: UIView {
         super.init(frame: .zero)
         isHidden = true
         isUserInteractionEnabled = false
-        backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.42, alpha: 1) : .white }
         layer.cornerRadius = 11
         layer.cornerCurve = .continuous
         layer.shadowOpacity = 0.3
@@ -310,6 +330,13 @@ private final class Popup: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 1)
         label.textAlignment = .center
         addSubview(label)
+        paint(.apple)
+    }
+
+    func paint(_ theme: Theme) {
+        backgroundColor = theme.popup
+        label.textColor = theme.popupText
+        label.font = theme.font(36)
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
@@ -322,7 +349,6 @@ private final class Popup: UIView {
             frame = CGRect(x: left, y: top, width: width, height: key.maxY - top)
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 11).cgPath
             label.text = text
-            label.font = .systemFont(ofSize: 36)
             label.frame = CGRect(x: 0, y: 2, width: width, height: 48)
             isHidden = false
         }

@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct KeyboardTestApp: App {
-    var body: some Scene { WindowGroup { TestScreen() } }
+    var body: some Scene { WindowGroup { NavigationStack { TestScreen() } } }
 }
 
 struct TestScreen: View {
@@ -35,6 +35,11 @@ struct TestScreen: View {
                 Section("5. How the keys feel") {
                     Toggle("Sounds", isOn: isOn(noSounds, in: settings, $sounds))
                     Toggle("Haptics", isOn: isOn(noHaptics, in: settings, $haptics))
+                }
+            }
+            if let shelf {
+                Section("6. What the keyboard's snippets button puts in") {
+                    NavigationLink("Snippets") { SnippetsScreen(shelf: shelf) }
                 }
             }
             Section("What the signing left us") {

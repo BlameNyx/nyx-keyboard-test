@@ -14,7 +14,8 @@ enum Apple {
     static let corner = 8.5
 }
 
-enum Page { case english, hebrew, numbers }
+/// `math` is the numbers page while the Nyxlight bar is open.
+enum Page { case english, hebrew, numbers, math }
 
 struct Key {
     enum Job: Equatable { case type(String), shift, delete, numbers, letters, language, space, enter }
@@ -47,9 +48,12 @@ extension Page {
         case .numbers: // No screenshot of this one yet, so its third row is a guess.
             all = letters("1234567890", 0, in: 0) + letters("-/:;()₪&@\"", 1, in: 0) + letters(".,?!'", 2, in: 2.5)
             all += [key(.delete, 2, 374.8, 423.4)]
+        case .math:
+            all = letters("1234567890", 0, in: 0) + letters("+-×÷()%^", 1, in: 1) + letters(".,√π", 2, in: 3)
+            all += [key(.delete, 2, 374.8, 423.4)]
         }
         all += [
-            key(self == .numbers ? .letters : .numbers, 3, 6.7, 53.2),
+            key(self == .numbers || self == .math ? .letters : .numbers, 3, 6.7, 53.2),
             key(.language, 3, 59.5, 106.2), // Apple has emoji here
             key(.space, 3, 112.5, 317.5),
             key(.enter, 3, 323.8, 423.4),

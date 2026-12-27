@@ -1,6 +1,6 @@
 import UIKit
 
-/// Keys the size of Apple's, in Hebrew and English. The strip above them says how the sharing test went.
+/// Keys the size of Apple's, in Hebrew and English, with the tools in the strip above them.
 final class KeyboardViewController: UIInputViewController {
     private let board = Board(frame: .zero, inputViewStyle: .default)
     private let keys = KeysView()
@@ -10,27 +10,26 @@ final class KeyboardViewController: UIInputViewController {
     private var lastShift = Date.distantPast
     /// The text before the cursor when shift was last set by itself. As long as it stays the same, shift is the person's.
     private var lastBefore: String?
-    private let strip = UIButton(configuration: .plain())
-    private let details = UITextView()
+    private lazy var tools = Tools(keys: keys, feel: feel)
 
     override func viewDidLoad() {
         super.viewDidLoad()
         board.allowsSelfSizing = true
         inputView = board
-        strip.configuration?.contentInsets = .zero
-        strip.titleLabel?.numberOfLines = 2
-        strip.accessibilityIdentifier = "strip"
-        strip.addAction(UIAction { [weak self] _ in self?.toggleDetails() }, for: .touchUpInside)
-        details.isEditable = false
-        details.isHidden = true
-        details.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        details.accessibilityIdentifier = "details"
         keys.feel = feel
         keys.press = { [weak self] in self?.press($0) }
         keys.erase = { [weak self] in self?.erase(word: $0) }
         keys.slide = { [weak self] in self?.moveCursor($0) }
 
-        for part in [strip, keys, details] {
+        tools.type = { [weak self] in
+            self?.textDocumentProxy.insertText($0)
+            self?.lastBefore = nil
+            self?.capitalize()
+        }
+        tools.erase = { [weak self] in self?.erase(word: false) }
+
+        let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
+        for part in [backdrop, strip, keys, panel] {
             part.translatesAutoresizingMaskIntoConstraints = false
             board.addSubview(part)
         }
@@ -43,20 +42,27 @@ final class KeyboardViewController: UIInputViewController {
             keys.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             keys.bottomAnchor.constraint(equalTo: board.bottomAnchor),
             strip.topAnchor.constraint(equalTo: board.topAnchor),
-            strip.leadingAnchor.constraint(equalTo: board.leadingAnchor),
-            strip.trailingAnchor.constraint(equalTo: board.trailingAnchor),
-            strip.heightAnchor.constraint(equalToConstant: Apple.strip - 2),
-            details.topAnchor.constraint(equalTo: strip.bottomAnchor),
-            details.leadingAnchor.constraint(equalTo: board.leadingAnchor),
-            details.trailingAnchor.constraint(equalTo: board.trailingAnchor),
-            details.bottomAnchor.constraint(equalTo: board.bottomAnchor),
+            strip.leadingAnchor.constraint(equalTo: board.leadingAnchor, constant: Apple.side),
+            strip.trailingAnchor.constraint(equalTo: board.trailingAnchor, constant: -Apple.side),
+            strip.heightAnchor.constraint(equalToConstant: Apple.strip - 4),
+            panel.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
+            panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
+            // Past our edges, for the parts that iOS adds above and below.
+            backdrop.topAnchor.constraint(equalTo: board.topAnchor, constant: -30),
+            backdrop.bottomAnchor.constraint(equalTo: board.bottomAnchor, constant: 120),
+            backdrop.leadingAnchor.constraint(equalTo: board.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: board.trailingAnchor),
         ])
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         feel.hasFullAccess = hasFullAccess
-        feel.wake(test())
+        let shelf = test()
+        feel.wake(shelf)
+        tools.wake(shelf)
         lastBefore = nil
         capitalize()
     }
@@ -79,6 +85,7 @@ final class KeyboardViewController: UIInputViewController {
     private func press(_ job: Key.Job) {
         let wasSpace = lastSpace
         lastSpace = .distantPast
+        if tools.take(job) { return }
         switch job {
         case .type(let letter):
             textDocumentProxy.insertText(keys.page == .english && keys.shift != .off ? letter.uppercased() : letter)
@@ -115,6 +122,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func erase(word: Bool) {
         lastSpace = .distantPast
+        if tools.takeErase(word: word) { return }
         guard word else { textDocumentProxy.deleteBackward(); capitalize(); return }
         let text = before
         let rest = text.reversed().drop { $0.isWhitespace }.drop { !$0.isWhitespace }.count
@@ -124,6 +132,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// To the right on screen is forward in English and back in Hebrew.
     private func moveCursor(_ steps: Int) {
+        guard !tools.isBarOpen else { return }
         textDocumentProxy.adjustTextPosition(byCharacterOffset: keys.language == .hebrew ? -steps : steps)
     }
 
@@ -144,30 +153,11 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: The sharing test
 
-    private func toggleDetails() {
-        details.isHidden.toggle()
-        keys.isHidden = !details.isHidden
-        test()
-    }
-
+    /// Reads the app's number and writes it back. The app shows how that went.
     @discardableResult
     private func test() -> Shelf? {
         let shelf = Shelf.find()
-        var read = "NO", write = "NO", problems: [String] = []
-        if let shelf {
-            do {
-                let code = try shelf.read(fromApp)
-                read = code
-                do { try shelf.write(code, fromKeyboard); write = "YES" }
-                catch { problems.append("Write: \(error.localizedDescription)") }
-            } catch { problems.append("Read: \(error.localizedDescription)") }
-        } else {
-            problems.append("No shared folder")
-        }
-        strip.configuration?.attributedTitle = AttributedString(
-            "Read: \(read) · Write: \(write) · Full Access: \(hasFullAccess ? "ON" : "OFF")\nTap for details",
-            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13)]))
-        details.text = (problems + signingFacts(shelf)).joined(separator: "\n")
+        if let shelf, let code = try? shelf.read(fromApp) { try? shelf.write(code, fromKeyboard) }
         return shelf
     }
 }
