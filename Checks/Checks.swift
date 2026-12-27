@@ -286,8 +286,11 @@ final class Checks: XCTestCase {
             if app.buttons["Nyxlight bar"].waitForExistence(timeout: 3) || app.keyboards.firstMatch.exists { break }
         }
         wait(1)
-        for i in 0 ..< 4 where !app.buttons["Nyxlight bar"].exists {
+        for i in 0 ..< 8 where !app.buttons["Nyxlight bar"].exists {
             shot("switching-\(i)")
+            // With several languages, iOS first explains the globe key.
+            let tip = app.buttons["Continue"]
+            if tip.exists { tip.tap(); wait(1.5); if app.buttons["Nyxlight bar"].exists { break } }
             let globe = app.buttons["Next keyboard"]
             if globe.exists { globe.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.957)).tap() }
             wait(1.5)

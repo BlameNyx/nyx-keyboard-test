@@ -12,6 +12,11 @@ xcodebuild build-for-testing -project KeyboardTest.xcodeproj -scheme KeyboardTes
   CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES > out/test-build.log 2>&1 \
   || { grep -E "error:" out/test-build.log | sort -u | head -40; tail -20 out/test-build.log; exit 1; }
 xcrun simctl bootstatus "$phone" -b > /dev/null
+# English and emoji only: a new simulator copies the Mac's own languages, and then the globe key goes around between those.
+xcrun simctl spawn "$phone" defaults write -g AppleLanguages -array en-US
+xcrun simctl spawn "$phone" defaults write -g AppleLocale -string en_US
+xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
+xcrun simctl shutdown "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null
 xcrun simctl ui "$phone" appearance dark
 # The simulator hides the keyboard on screen when it thinks the Mac's own is connected.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
