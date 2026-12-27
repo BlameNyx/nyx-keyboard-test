@@ -85,7 +85,7 @@ final class Checks: XCTestCase {
             guard let a = key(from), let b = key(to) else { XCTFail("No \(from) or \(to)"); return }
             let middle = CGVector(dx: 0.5, dy: 0.5)
             a.coordinate(withNormalizedOffset: middle).press(forDuration: 0.05, thenDragTo: b.coordinate(withNormalizedOffset: middle),
-                                                             withVelocity: slow ? 90 : 500, thenHoldForDuration: 0)
+                                                             withVelocity: XCUIGestureVelocity(slow ? 90 : 500), thenHoldForDuration: 0)
             wait(0.4)
         }
         func offers() -> String { (0 ..< 3).map { app.buttons["offer\($0)"] }.map { $0.exists ? $0.label : "-" }.joined(separator: " | ") }
