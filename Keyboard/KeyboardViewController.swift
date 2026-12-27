@@ -30,7 +30,7 @@ final class KeyboardViewController: UIInputViewController {
         keys.erase = { [weak self] in self?.erase(word: $0) }
         keys.slide = { [weak self] in self?.moveCursor($0) }
 
-        for part in [keys, strip, details] {
+        for part in [strip, keys, details] {
             part.translatesAutoresizingMaskIntoConstraints = false
             board.addSubview(part)
         }

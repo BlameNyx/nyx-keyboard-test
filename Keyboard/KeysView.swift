@@ -140,6 +140,11 @@ final class KeysView: UIView {
 
     // MARK: Touches
 
+    /// This view also covers the strip, so that a big letter can reach over it. Touches up there are the strip's.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) && point.y > Apple.strip - 4
+    }
+
     private func nearest(_ point: CGPoint) -> Int? {
         layoutIfNeeded() // new keys have no place until then
         func distance(_ frame: CGRect) -> Double {
