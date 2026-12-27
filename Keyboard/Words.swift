@@ -74,6 +74,36 @@ final class Words {
         return changed?.answer.fix
     }
 
+    // MARK: Swiping
+
+    /// Only touched on the queue, like the spellers.
+    private var swipers: [Bool: Swiper] = [:]
+
+    /// Opens the list while the finger is still on its way.
+    func getReady(isHebrew: Bool) { queue.async { [weak self] in _ = self?.swiper(isHebrew: isHebrew) } }
+
+    /// The words that were swiped, the best one first. Takes a few milliseconds, and waits for them, so the next key can't come in between.
+    func swiped(_ path: [Swiper.Place], isHebrew: Bool) -> [String] {
+        last?.work.cancel()
+        let own = kept.union(names.keys)
+        let found: [String] = queue.sync {
+            guard let swiper = swiper(isHebrew: isHebrew), let speller = spellers[isHebrew] else { return [] }
+            return swiper.words(along: path, own: own).map { speller.show($0.codes, $0.flags) }
+        }
+        return found.map { names[$0] ?? $0 }
+    }
+
+    private func swiper(isHebrew: Bool) -> Swiper? {
+        if let ready = swipers[isHebrew] { return ready }
+        guard let speller = speller(isHebrew: isHebrew) else { return nil }
+        var keys: [Character: Swiper.Place] = [:]
+        for key in (isHebrew ? Page.hebrew : .english).keys {
+            if case .type(let letter) = key.job { keys[Character(letter)] = Swiper.Place(Float(key.frame.midX / Apple.step), Float(key.frame.midY / Apple.step)) }
+        }
+        swipers[isHebrew] = Swiper(speller.lexicon, keys: keys)
+        return swipers[isHebrew]
+    }
+
     private func finish(_ answer: Speller.Answer, _ word: String) -> Speller.Answer {
         var answer = answer
         let lower = word.lowercased()
@@ -83,7 +113,10 @@ final class Words {
     }
 
     private func speller(for word: String) -> Speller? {
-        let isHebrew = word.unicodeScalars.contains { ("א" ... "ת").contains($0) }
+        speller(isHebrew: word.unicodeScalars.contains { ("א" ... "ת").contains($0) })
+    }
+
+    private func speller(isHebrew: Bool) -> Speller? {
         if let ready = spellers[isHebrew] { return ready }
         spellers[isHebrew] = Lexicon(isHebrew ? "he" : "en").map { Speller($0, isHebrew: isHebrew) }
         return spellers[isHebrew]

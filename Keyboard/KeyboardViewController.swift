@@ -17,6 +17,8 @@ final class KeyboardViewController: UIInputViewController {
     /// The space after a word from the strip came by itself: a period goes before it, and one more space is not needed.
     private var isOwnSpace = false
     private var toolsWait: Timer?
+    /// The word that was just swiped, as it stands before the cursor, with what came along behind it.
+    private var swiped: (word: String, tail: String)?
     private lazy var tools = Tools(keys: keys, feel: feel)
 
     override func viewDidLoad() {
@@ -26,6 +28,8 @@ final class KeyboardViewController: UIInputViewController {
         keys.feel = feel
         keys.press = { [weak self] in self?.press($0) }
         keys.erase = { [weak self] in self?.erase(word: $0) }
+        keys.canSwipe = { [weak self] in self?.canSwipe() ?? false }
+        keys.swiped = { [weak self] in self?.swipe($0) ?? false }
         keys.slide = { [weak self] in self?.moveCursor($0) }
 
         tools.type = { [weak self] in
@@ -75,7 +79,9 @@ final class KeyboardViewController: UIInputViewController {
         feel.wake(shelf)
         tools.wake(shelf)
         isFixing = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noFixes) ?? false)
+        isSwiping = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noSwipes) ?? false)
         forgetFix()
+        swiped = nil
         isOwnSpace = false
         lastBefore = nil
         capitalize()
@@ -101,6 +107,7 @@ final class KeyboardViewController: UIInputViewController {
         let wasSpace = lastSpace
         lastSpace = .distantPast
         if tools.take(job) { return }
+        if job != .shift { forgetSwipe() }
         let wasOwnSpace = isOwnSpace
         isOwnSpace = false
         switch job {
@@ -148,6 +155,15 @@ final class KeyboardViewController: UIInputViewController {
         lastSpace = .distantPast
         if tools.takeErase(word: word) { return }
         isOwnSpace = false
+        // Right after a swipe, delete takes back all of it.
+        if let last = swiped, before.hasSuffix(last.word + last.tail) {
+            forgetSwipe()
+            forgetFix()
+            replace(last.word + last.tail, with: "")
+            capitalize()
+            return
+        }
+        forgetSwipe()
         guard word else {
             textDocumentProxy.deleteBackward()
             // Erasing the fixed word itself says no to it.
@@ -165,6 +181,7 @@ final class KeyboardViewController: UIInputViewController {
     /// To the right on screen is forward in English and back in Hebrew.
     private func moveCursor(_ steps: Int) {
         guard !tools.takesKeys else { return }
+        forgetSwipe()
         textDocumentProxy.adjustTextPosition(byCharacterOffset: keys.language == .hebrew ? -steps : steps)
     }
 
@@ -195,8 +212,10 @@ final class KeyboardViewController: UIInputViewController {
     private var isFixing = true
 
     /// Off in the app, or in a field for something else than writing.
-    private var canFix: Bool {
-        guard isFixing, textDocumentProxy.autocorrectionType != .no, textDocumentProxy.isSecureTextEntry != true else { return false }
+    private var canFix: Bool { isFixing && textDocumentProxy.autocorrectionType != .no && isForWriting }
+
+    private var isForWriting: Bool {
+        guard textDocumentProxy.isSecureTextEntry != true else { return false }
         return switch textDocumentProxy.keyboardType ?? .default {
         case .default, .twitter: true
         default: false
@@ -254,6 +273,15 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func take(_ offer: StripView.Offer) {
+        if let last = swiped {
+            guard before.hasSuffix(last.word + last.tail) else { forgetSwipe(); return }
+            feel.key(.letter)
+            replace(last.word + last.tail, with: offer.text + last.tail)
+            forgetSwipe()
+            isOwnSpace = !last.tail.isEmpty
+            capitalize()
+            return
+        }
         let word = Words.word(in: before)
         guard !word.isEmpty else { return }
         feel.key(.letter)
@@ -268,14 +296,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The tools wait a moment after a word before they come back, so the strip doesn't flicker while somebody types on.
     private func showOffers() {
         toolsWait?.invalidate()
-        guard let (typed, answer) = words.changed else {
-            guard tools.strip.offers != nil else { return }
-            tools.strip.offers = []
-            let wait = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in self?.tools.strip.offers = nil }
-            RunLoop.main.add(wait, forMode: .common)
-            toolsWait = wait
-            return
-        }
+        guard let (typed, answer) = words.changed else { clearOffers(); return }
         // The next word is on its way, so the last fix is fine.
         if fixed.map({ typed != $0.now }) == true { forgetFix() }
         let looksLikeName = isName(typed, in: before)
@@ -283,6 +304,59 @@ final class KeyboardViewController: UIInputViewController {
         if let fix = answer.fix { offers.append(.init(text: fix, kind: looksLikeName || typed == refused ? .other : .fix)) }
         offers += answer.others.map { .init(text: $0, kind: .other) }
         tools.strip.offers = Array(offers.prefix(3))
+    }
+
+    private func clearOffers() {
+        toolsWait?.invalidate()
+        guard tools.strip.offers != nil else { return }
+        tools.strip.offers = []
+        let wait = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in self?.tools.strip.offers = nil }
+        RunLoop.main.add(wait, forMode: .common)
+        toolsWait = wait
+    }
+
+    // MARK: Swiping
+
+    private var isSwiping = true
+
+    private func canSwipe() -> Bool {
+        guard isSwiping, !tools.takesKeys, isForWriting else { return false }
+        words.getReady(isHebrew: keys.language == .hebrew)
+        return true
+    }
+
+    /// Types the word that was swiped, with the spaces around it. The other words it could have been go on the strip.
+    private func swipe(_ path: [Swiper.Place]) -> Bool {
+        let shift = keys.shift
+        let found = words.swiped(path, isHebrew: keys.language == .hebrew).map { word in
+            switch shift {
+            case .off: word
+            case .on: word.prefix(1).uppercased() + word.dropFirst()
+            case .locked: word.uppercased()
+            }
+        }
+        guard let word = found.first else { return false }
+        lastSpace = .distantPast
+        fixWord() // the one before, if it was typed
+        if let last = before.last, last.isLetter || last.isNumber || ".,?!:;)".contains(last) { textDocumentProxy.insertText(" ") }
+        let next = textDocumentProxy.documentContextAfterInput?.first
+        let tail = next.map { $0.isWhitespace || $0.isPunctuation } == true ? "" : " "
+        textDocumentProxy.insertText(word + tail)
+        forgetSwipe()
+        lastBefore = nil
+        capitalize()
+        isOwnSpace = !tail.isEmpty
+        swiped = (word, tail)
+        toolsWait?.invalidate()
+        tools.strip.offers = found.prefix(3).enumerated().map { .init(text: $1, kind: $0 == 0 ? .fix : .other) }
+        return true
+    }
+
+    /// What comes next is no longer about the swiped word.
+    private func forgetSwipe() {
+        guard swiped != nil else { return }
+        swiped = nil
+        clearOffers()
     }
 
     // MARK: The sharing test

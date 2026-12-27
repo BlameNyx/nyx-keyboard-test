@@ -76,6 +76,43 @@ final class Checks: XCTestCase {
         note("typed-words", typed); XCTAssertTrue(typed.hasSuffix(" and "), typed)
     }
 
+    /// The test finger can only go straight, so these are words on one line. tools/swipe-test.sh tries the others.
+    func testSwipe() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        func swipe(_ from: String, _ to: String, slow: Bool = false) {
+            guard let a = key(from), let b = key(to) else { XCTFail("No \(from) or \(to)"); return }
+            let middle = CGVector(dx: 0.5, dy: 0.5)
+            a.coordinate(withNormalizedOffset: middle).press(forDuration: 0.05, thenDragTo: b.coordinate(withNormalizedOffset: middle),
+                                                             withVelocity: slow ? 90 : 500, thenHoldForDuration: 0)
+            wait(0.4)
+        }
+        func offers() -> String { (0 ..< 3).map { app.buttons["offer\($0)"] }.map { $0.exists ? $0.label : "-" }.joined(separator: " | ") }
+
+        let done = expectation(description: "trail")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.8) { self.shot("90-trail"); done.fulfill() }
+        swipe("t", "p", slow: true); wait(for: [done], timeout: 8)
+        shot("91-top"); note("typed-offers-top", offers())
+        XCTAssertEqual(typed, "Top ")
+        app.buttons["offer1"].tap(); wait(0.4); XCTAssertEqual(typed, "Tip ", "Another word from the strip takes its place")
+
+        // Spaces come by themselves, a period goes before them, and delete takes the whole word.
+        swipe("t", "o"); XCTAssertEqual(typed, "Tip to ")
+        press("delete"); XCTAssertEqual(typed, "Tip ")
+        swipe("t", "o"); press("123"); press("."); press("ABC"); XCTAssertEqual(typed, "Tip to.")
+
+        // To the key next to it is still a slide, and tapping is as it was.
+        press("space"); press("shift"); press("shift"); wait(0.3)
+        let before = typed
+        swipe("e", "r"); XCTAssertEqual(typed.lowercased(), (before + "r").lowercased())
+        press("u"); press("n"); swipe("t", "o"); XCTAssertEqual(typed.lowercased(), (before + "run to ").lowercased())
+
+        press("language"); swipe("ש", "ל"); shot("92-hebrew"); note("typed-offers-shel", offers())
+        XCTAssertTrue(typed.hasSuffix(" של "), typed)
+        note("typed-swipe", typed)
+    }
+
     func testTools() {
         guard addKeyboard() else { return }
         app.activate(); wait(1)

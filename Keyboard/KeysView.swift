@@ -2,6 +2,7 @@ import UIKit
 
 /// Draws the keys and turns touches into them. A touch between two keys goes to the nearest one, so there are no dead gaps.
 /// Letters count when the finger lifts, so it can still slide to the right one. Shift, delete and 123 count when it lands.
+/// A finger that goes on across the letters swipes a whole word instead.
 final class KeysView: UIView {
     enum Shift { case off, on, locked }
 
@@ -17,13 +18,21 @@ final class KeysView: UIView {
     /// Holding space: how many letters to the right on screen.
     var slide: (Int) -> Void = { _ in }
     var feel: Feel?
-    var theme = Theme.apple { didSet { popup.paint(theme); rebuild() } }
+    /// A finger was drawn across the letters. The places are in widths of a key. False if that's no word.
+    var swiped: ([Swiper.Place]) -> Bool = { _ in false }
+    /// Asked once for each finger that may be swiping.
+    var canSwipe: () -> Bool = { false }
+    var theme = Theme.apple { didSet { popup.paint(theme); trail.paint(theme); rebuild() } }
 
     private struct Hold {
         var index: Int
         /// The key already did its work when the finger landed. Only sliding to another one does more.
         var done: Bool
         var isFromNumbersKey = false
+        /// Where a finger that landed on a letter has been so far, and since when.
+        var path: [CGPoint] = [], start = 0.0
+        /// Nil until it's far enough from where it landed to tell.
+        var isSwipe: Bool?
     }
 
     /// How long a key and its big letter stay lit after the finger lifts. Filmed: Apple's go two frames later than ours did.
@@ -37,6 +46,7 @@ final class KeysView: UIView {
     var touched: (CGRect) -> Void = { _ in }
     /// No pulse in Stage's lights.
     var isStill = false { didSet { if isStill != oldValue, theme.hasLights { rebuild() } } }
+    private lazy var trail = Trail(in: effects.layer)
     private var popupOwner: UITouch?
     private var erasing: Timer?
     private var spaceWait: Timer?
@@ -255,6 +265,10 @@ final class KeysView: UIView {
             default: feel?.key(.other)
             }
             held[touch] = Hold(index: i, done: false)
+            if case .type = job, page == .english || page == .hebrew {
+                held[touch]?.path = [touch.location(in: self)]
+                held[touch]?.start = touch.timestamp
+            }
             light(i, for: touch)
             switch job {
             case .shift:
@@ -287,6 +301,7 @@ final class KeysView: UIView {
                 }
                 continue
             }
+            if follow(touch, with: event) { continue }
             guard let hold = held[touch], keys[hold.index].key.job != .delete,
                   let new = nearest(point), new != hold.index, keys[new].key.job != .delete else { continue }
             // A finger rolls a little while it types. Only a real move goes to the next key.
@@ -299,12 +314,36 @@ final class KeysView: UIView {
         }
     }
 
+    /// How far a finger goes before it's a swipe, in points: more than a key and a half, so past any roll or slide to the key next to it.
+    private static let swipeFrom = 66.0
+
+    /// Collects where the finger goes. True once it's swiping, and then the keys under it don't matter anymore.
+    private func follow(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard var hold = held[touch], let first = hold.path.first, hold.isSwipe != false else { return false }
+        defer { held[touch] = hold }
+        for part in event?.coalescedTouches(for: touch) ?? [touch] { hold.path.append(part.location(in: self)) }
+        if hold.isSwipe == nil {
+            let point = touch.location(in: self), far = hypot(point.x - first.x, point.y - first.y)
+            // Who rests on a letter first is looking for the right one, like before.
+            if far < 20, touch.timestamp - hold.start > 0.45 { hold.isSwipe = false; return false }
+            guard far > Self.swipeFrom * bounds.width / Apple.width else { return false }
+            hold.isSwipe = canSwipe()
+            guard hold.isSwipe == true else { return false }
+            dim(hold.index, for: touch)
+        }
+        trail.draw(hold.path)
+        return true
+    }
+
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { touches.forEach(finish) }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             if trackpad?.touch === touch { endTrackpad() }
-            if let hold = held.removeValue(forKey: touch) { dim(hold.index, for: touch) }
+            if let hold = held.removeValue(forKey: touch) {
+                dim(hold.index, for: touch)
+                if hold.isSwipe == true { trail.fade() }
+            }
         }
         stopErasing()
         spaceWait?.invalidate()
@@ -312,7 +351,16 @@ final class KeysView: UIView {
 
     private func finish(_ touch: UITouch) {
         if trackpad?.touch === touch { endTrackpad(); return }
-        guard let hold = held.removeValue(forKey: touch) else { return }
+        guard var hold = held.removeValue(forKey: touch) else { return }
+        if hold.isSwipe == true {
+            trail.fade()
+            hold.path.append(touch.location(in: self))
+            let k = bounds.width / Apple.width
+            if swiped(hold.path.map { Swiper.Place(Float($0.x / k / Apple.step), Float($0.y / Apple.step)) }) { return }
+            // No such word: then it's the letter where the finger is, like any slide.
+            guard let last = nearest(hold.path.last!), case .type = keys[last].key.job else { return }
+            hold.index = last
+        }
         let job = keys[hold.index].key.job
         dim(hold.index, for: touch)
         if job == .delete { stopErasing() }
@@ -331,6 +379,7 @@ final class KeysView: UIView {
         held = [:]
         popupOwner = nil
         popup.hide()
+        trail.clear()
     }
 
     // MARK: Holding

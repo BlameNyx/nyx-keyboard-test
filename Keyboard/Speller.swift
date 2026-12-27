@@ -11,7 +11,7 @@ final class Speller {
         var isListed = false
     }
 
-    private let lexicon: Lexicon
+    let lexicon: Lexicon
     private let isHebrew: Bool
     /// What it costs to have hit one letter instead of another.
     private var swap: [[Int]]
@@ -167,7 +167,7 @@ final class Speller {
         return result
     }
 
-    private func show(_ codes: [UInt8], _ flags: Lexicon.Flags) -> String {
+    func show(_ codes: [UInt8], _ flags: Lexicon.Flags) -> String {
         let text = lexicon.decode(codes)
         if flags.contains(.capitals) { return text.uppercased() }
         return flags.contains(.capital) ? text.prefix(1).uppercased() + text.dropFirst() : text

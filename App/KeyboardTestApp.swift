@@ -15,6 +15,7 @@ struct TestScreen: View {
     @State private var haptics = true
     @State private var motion = true
     @State private var fixes = true
+    @State private var swipes = true
     @State private var kind = vibrations[0]
     @State private var memory = "not measured yet"
     @Environment(\.openURL) private var openURL
@@ -44,6 +45,7 @@ struct TestScreen: View {
                     }
                     .disabled(!haptics)
                     Toggle("Autocorrect and suggestions", isOn: isOn(noFixes, in: settings, $fixes))
+                    Toggle("Swipe typing", isOn: isOn(noSwipes, in: settings, $swipes))
                     Toggle("Theme animations", isOn: isOn(noMotion, in: settings, $motion))
                 }
             }
@@ -67,6 +69,7 @@ struct TestScreen: View {
             haptics = settings?.bool(forKey: noHaptics) != true
             kind = settings?.string(forKey: vibration) ?? vibrations[0]
             fixes = settings?.bool(forKey: noFixes) != true
+            swipes = settings?.bool(forKey: noSwipes) != true
             motion = settings?.bool(forKey: noMotion) != true
         }
         .task {
