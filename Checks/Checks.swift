@@ -22,10 +22,13 @@ final class Checks: XCTestCase {
         add(file)
     }
 
-    /// tools/check.sh has already added the keyboard, so this one doesn't need Settings.
     func test1Typing() {
         app.launch()
         wait(2); shot("01-app")
+        settings.launch()
+        for row in ["General", "Keyboard", "Keyboards", "Add New Keyboard", "Keyboard Test"] { guard open(row) else { return } }
+        shot("03-keyboards")
+        app.activate(); wait(1)
         openKeyboard()
         shot("02-access-off"); note("tree", app.debugDescription)
         type()
@@ -33,9 +36,8 @@ final class Checks: XCTestCase {
     }
 
     func test2FullAccess() {
-        settings.launch()
+        settings.terminate(); settings.launch()
         for row in ["General", "Keyboard", "Keyboards"] { guard open(row) else { return } }
-        shot("03-keyboards")
         guard open("Keyboard Test") else { return }
         flip("Allow Full Access")
         for from in [settings, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {

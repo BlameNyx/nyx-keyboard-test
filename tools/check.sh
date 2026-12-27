@@ -14,9 +14,6 @@ xcrun simctl bootstatus "$phone" -b > /dev/null
 xcrun simctl ui "$phone" appearance dark
 # The simulator hides the keyboard on screen when it thinks the Mac's own is connected.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-# Adds our keyboard next to Apple's two, as if it was done in Settings.
-xcrun simctl install "$phone" build-sim/Build/Products/Debug-iphonesimulator/KeyboardTest.app
-xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic" "he_IL@sw=Hebrew;hw=Automatic" com.yhirsh.keyboardtest.keyboard
 xcodebuild test-without-building -project KeyboardTest.xcodeproj -scheme KeyboardTest -destination "id=$phone" -derivedDataPath build-sim \
   -resultBundlePath Checks.xcresult > out/test.log 2>&1
 result=$?
