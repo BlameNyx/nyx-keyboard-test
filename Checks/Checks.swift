@@ -22,45 +22,61 @@ final class Checks: XCTestCase {
         add(file)
     }
 
-    func testSharing() {
+    /// tools/check.sh has already added the keyboard, so this one doesn't need Settings.
+    func test1Typing() {
         app.launch()
         wait(2); shot("01-app")
-
-        app.buttons["Open Settings"].tap()
-        wait(4); shot("02-settings")
-        let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Keyboards'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "No Keyboards row in Settings")
-        guard row.exists else { note("settings", settings.debugDescription); return }
-        row.tap(); wait(2)
-        flip("Keyboard Test"); shot("03-keyboard-on")
-
-        app.activate(); wait(1)
         openKeyboard()
-        shot("04-access-off"); note("tree", app.debugDescription)
-        let verdict = app.staticTexts["verdict"]
-        note("verdict-off", verdict.exists ? verdict.label : "hidden")
+        shot("02-access-off"); note("tree", app.debugDescription)
+        type()
+        note("verdict-off", verdict)
+    }
 
-        settings.activate(); wait(1.5)
+    func test2FullAccess() {
+        settings.launch()
+        for row in ["General", "Keyboard", "Keyboards"] { guard open(row) else { return } }
+        shot("03-keyboards")
+        guard open("Keyboard Test") else { return }
         flip("Allow Full Access")
         for from in [settings, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             let allow = from.alerts.buttons["Allow"]
-            if allow.waitForExistence(timeout: 3) { allow.tap(); break }
+            if allow.waitForExistence(timeout: 5) { allow.tap(); break }
         }
-        wait(1); shot("05-access-on")
+        wait(2); shot("04-access-on")
 
-        app.activate(); wait(1)
+        app.launch()
         openKeyboard()
-        wait(2); shot("06-access-on-keyboard")
+        wait(2); shot("05-access-on-keyboard")
+        note("verdict-on", verdict)
+        XCTAssertTrue(verdict.hasPrefix("YES"), verdict)
+    }
+
+    private var verdict: String {
+        let line = app.staticTexts["verdict"]
+        return line.exists ? line.label : "hidden"
+    }
+
+    private func type() {
         for key in ["h", "i", "space"] { press(key) }
+        shot("06-english")
         press("language"); wait(0.7); shot("07-hebrew")
         for key in ["ש", "ל", "ו", "ם"] { press(key) }
         press("123"); wait(0.7); shot("08-numbers")
         let strip = app.buttons["strip"]
-        if strip.exists { strip.tap(); wait(0.7); shot("09-details") }
+        if strip.exists { strip.tap(); wait(0.7); shot("09-details"); strip.tap() }
         note("typed", app.textFields["field"].value as? String ?? "")
-        app.swipeUp(); wait(1); shot("10-end")
-        note("verdict-on", verdict.exists ? verdict.label : "hidden")
-        XCTAssertTrue(verdict.label.hasPrefix("YES"), verdict.label)
+    }
+
+    /// Opens a row in Settings, scrolling to it if it has to.
+    private func open(_ name: String) -> Bool {
+        for _ in 0 ..< 8 {
+            let found = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.last(where: \.isHittable)
+            if let found { found.tap(); wait(2.5); return true }
+            settings.swipeUp(velocity: .slow); wait(1.5)
+        }
+        note("no-\(name)", settings.debugDescription); shot("no-\(name)")
+        XCTFail("No row \(name) in Settings")
+        return false
     }
 
     private func flip(_ name: String) {
