@@ -137,7 +137,7 @@ final class Tools {
             if !search.question.isEmpty, let best = search.results.first { typeFound(best) }
             open(nil)
         case .shift: break
-        case .numbers, .letters, .language: return false
+        case .numbers, .symbols, .letters, .language: return false
         }
         return true
     }
@@ -154,7 +154,7 @@ final class Tools {
         case .delete: strip.question = String(strip.question.dropLast())
         case .enter: takeAnswer()
         case .numbers: keys.page = .math
-        case .shift, .letters, .language: return false
+        case .shift, .symbols, .letters, .language: return false
         }
         return true
     }

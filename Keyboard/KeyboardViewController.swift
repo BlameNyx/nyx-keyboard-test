@@ -119,6 +119,8 @@ final class KeyboardViewController: UIInputViewController {
                 if wasOwnSpace, before.hasSuffix(" ") { textDocumentProxy.deleteBackward() } else { fixWord() }
             }
             textDocumentProxy.insertText(keys.page == .english && keys.shift != .off ? letter.uppercased() : letter)
+            // For I'm and don't: an apostrophe goes right back to the letters.
+            if letter == "'", keys.page.isSigns, keys.language == .english { keys.page = .english }
         case .space:
             if wasOwnSpace, before.hasSuffix(" ") { break }
             fixWord()
@@ -130,12 +132,12 @@ final class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.insertText(" ")
                 lastSpace = Date()
             }
-            if keys.page == .numbers { keys.page = keys.language }
+            if keys.page.isSigns { keys.page = keys.language }
         case .enter:
             guard !keys.isReturnOff else { return }
             fixWord()
             textDocumentProxy.insertText("\n")
-            if keys.page == .numbers { keys.page = keys.language }
+            if keys.page.isSigns { keys.page = keys.language }
         case .delete: textDocumentProxy.deleteBackward()
         case .shift:
             let isDouble = Date().timeIntervalSince(lastShift) < 0.35
@@ -143,6 +145,7 @@ final class KeyboardViewController: UIInputViewController {
             keys.shift = isDouble ? .locked : keys.shift == .off ? .on : .off
             return
         case .numbers: keys.page = .numbers
+        case .symbols: keys.page = .symbols
         case .letters: keys.page = keys.language
         case .language:
             keys.language = keys.language == .english ? .hebrew : .english

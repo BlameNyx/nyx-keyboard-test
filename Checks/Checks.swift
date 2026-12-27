@@ -167,7 +167,7 @@ final class Checks: XCTestCase {
         shot("06-english")
         press("language"); wait(0.7); shot("07-hebrew")
         for key in ["ש", "ל", "ו", "ם"] { press(key) }
-        press("123"); wait(0.7); shot("08-numbers")
+        press("123"); wait(0.7); shot("08-numbers"); press("#+="); wait(0.7); shot("08-symbols"); press("123")
         note("typed", typed)
     }
 
@@ -193,6 +193,11 @@ final class Checks: XCTestCase {
         XCTAssertTrue(app.buttons["Themes"].isHittable, "Words cover the tools after a snippet")
         press("space"); XCTAssertTrue(typed.hasSuffix("On my way, 10 minutes "), typed)
 
+        // The signs: money by language, a second page, and space goes back to the letters.
+        press("123"); wait(0.5); shot("26-numbers"); XCTAssertNotNil(key("$"))
+        press("#+="); wait(0.5); shot("27-symbols"); press("€"); press("space"); wait(0.3)
+        XCTAssertTrue(typed.hasSuffix("€ "), typed)
+        XCTAssertNotNil(key("q"), "Space should go back to the letters")
         note("typed-tools", typed)
     }
 
@@ -217,6 +222,9 @@ final class Checks: XCTestCase {
         }
         search("fir", "english"); touch(217, 617); press("return"); wait(0.5)
         XCTAssertTrue(typed.hasSuffix("🔥🔥"), typed)
+        // More results than fit: they slide sideways. Compare the two pictures.
+        search("heart", "many"); place(380, 617).press(forDuration: 0.05, thenDragTo: place(230, 617)); wait(0.8); shot("26-search-many-slid")
+        press("return"); wait(0.5)
         search("לב", "hebrew"); press("return"); wait(0.5)
         XCTAssertTrue(typed.hasSuffix("❤️"), typed)
         search("קרר", "nothing"); place(33, 617).tap(); wait(0.6)
