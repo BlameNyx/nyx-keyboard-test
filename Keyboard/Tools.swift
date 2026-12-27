@@ -18,6 +18,9 @@ final class Tools {
         self.keys = keys
         self.feel = feel
         panel.isHidden = true
+        // iOS keeps the parts above and below us in its own gray, so a theme is a card with round corners.
+        backdrop.layer.cornerRadius = 16
+        backdrop.layer.cornerCurve = .continuous
         strip.choose = { [weak self] tool in
             guard let self else { return }
             feel.key(.other)

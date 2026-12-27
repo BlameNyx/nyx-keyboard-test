@@ -137,7 +137,7 @@ final class Checks: XCTestCase {
             wait(0.6)
         }
         tap("Emoji"); shot("22-emoji")
-        touch(397, 660); touch(319, 827); shot("23-group"); touch(84, 703)
+        touch(397, 660); touch(180, 827); shot("23-group"); touch(84, 703)
         shot("24-picked")
         tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
         note("typed-emoji", typed)

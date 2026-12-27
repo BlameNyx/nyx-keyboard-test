@@ -49,9 +49,8 @@ final class KeyboardViewController: UIInputViewController {
             panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
-            // Past our edges, for the parts that iOS adds above and below.
-            backdrop.topAnchor.constraint(equalTo: board.topAnchor, constant: -30),
-            backdrop.bottomAnchor.constraint(equalTo: board.bottomAnchor, constant: 120),
+            backdrop.topAnchor.constraint(equalTo: board.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: board.bottomAnchor),
             backdrop.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: board.trailingAnchor),
         ])
