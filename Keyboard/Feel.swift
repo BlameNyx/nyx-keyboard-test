@@ -33,10 +33,12 @@ final class Feel {
 
     func key(_ sound: Sound) {
         if haptics { give(1) }
+        #if !targetEnvironment(simulator) // Tests would click through the Mac's speakers.
         guard sounds else { return }
         // Apple's three key sounds. Like all system sounds they keep quiet on silent.
         if hasFullAccess { queue.async { AudioServicesPlaySystemSound(sound.rawValue) } }
         else { UIDevice.current.playInputClick() }
+        #endif
     }
 
     /// For the moment that holding space turns the keys into a trackpad.
