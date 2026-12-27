@@ -171,7 +171,7 @@ final class StripView: UIView {
         offerRow.isHidden = !isOffering
         more.tintColor = theme.dim
         back.isHidden = undo == nil || open != nil
-        if let undo { dress(back, "↩ " + undo, isMarked: true); back.accessibilityLabel = "Undo \(undo)" }
+        if let undo { dress(back, "↩\u{FE0E} " + undo, isMarked: true); back.accessibilityLabel = "Undo \(undo)" }
         guard isOffering, let offers else { return }
         // Hebrew goes on from right to left.
         let isHebrew = offers.first?.text.unicodeScalars.contains { ("א" ... "ת").contains($0) } == true

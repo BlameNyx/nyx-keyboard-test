@@ -65,7 +65,7 @@ final class Speller {
     private func bare(_ codes: [UInt8]) -> [[UInt8]] {
         guard isHebrew else { return [] }
         var result: [[UInt8]] = []
-        for i in 0 ..< min(3, codes.count - 2) {
+        for i in 0 ..< max(0, min(3, codes.count - 2)) {
             guard glue.contains(codes[i]), i == 0 || codes[i] != codes[i - 1] else { break }
             result.append(Array(codes[(i + 1)...]))
         }
@@ -98,6 +98,8 @@ final class Speller {
         var glued = 0
         let bares = bare(codes)
         var near = Best(6), longer = Best(8)
+        /// The best of the much longer words that start exactly like this.
+        var ahead = 0
 
         lexicon.each { word in
             let length = word.codes.count
@@ -135,7 +137,11 @@ final class Speller {
             if word.common >= 75, let i = bares.firstIndex(where: { $0.count == length && $0.elementsEqual(word.codes) }) { glued = max(glued, word.common - 10 * i) }
             if word.flags.contains(.never) || word.common < 50 { return }
             if cost > 0, cost <= limit { near.add(word, word.common - cost - (word.flags.contains(.sure) ? 0 : 25)) }
-            if length > n, start[length] <= min(limit, 50) { longer.add(word, word.common - start[length] - 8 - 2 * min(length - n, 6) - (word.flags.contains(.sure) ? 0 : 25)) }
+            if length > n, start[length] <= min(limit, 50) {
+                let score = word.common - start[length] - 8 - 2 * min(length - n, 6) - (word.flags.contains(.sure) ? 0 : 25)
+                longer.add(word, score)
+                if start[length] == 0, length >= n + 3 { ahead = max(ahead, score) }
+            }
         }
 
         // How likely is it that this was meant just as it is?
@@ -154,7 +160,8 @@ final class Speller {
                 let shaped = Speller.shape(show(codes, flags), like: typed)
                 if shaped != typed { result.fix = shaped }
             }
-        } else if n >= 3, !isDrawnOut, let best = near.words.first, best.score > stays + 12 {
+        } else if n >= 3, !isDrawnOut, let best = near.words.first, best.score > stays + 12,
+                  best.score >= ahead { // or else it's more likely not finished yet, like tomo
             result.fix = Speller.shape(show(best.codes, best.flags), like: typed)
         }
         var seen: Set<String> = [lower, result.fix?.lowercased() ?? ""]
