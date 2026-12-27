@@ -125,6 +125,18 @@ enum Remembered {
         get { store.stringArray(forKey: "emoji") ?? [] }
         set { store.set(Array(newValue.prefix(24)), forKey: "emoji") }
     }
+    /// Moves it to the front, in the tone it has now.
+    static func use(_ used: String) { emoji = [used] + emoji.filter { Tone.bare($0) != Tone.bare(used) } }
+
+    /// Every emoji keeps its own skin tone, like on Apple's keyboard.
+    private static var tones: [String: Int] {
+        get { store.dictionary(forKey: "tones") as? [String: Int] ?? [:] }
+        set { store.set(newValue, forKey: "tones") }
+    }
+    static func tone(of emoji: String) -> Int { tones[Tone.bare(emoji)] ?? 0 }
+    static func setTone(_ tone: Int, of emoji: String) { tones[Tone.bare(emoji)] = tone == 0 ? nil : tone }
+    /// The plain emoji in the tone it was last given.
+    static func worn(_ emoji: String) -> String { Tone.has(emoji) ? Tone.wear(emoji, tone(of: emoji)) : emoji }
 }
 
 extension UIColor {

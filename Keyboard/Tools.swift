@@ -17,6 +17,9 @@ final class Tools {
     private var isStill = false
     private var shelf: Shelf?
     private var lastHue = Date.distantPast
+    private var search: EmojiSearch? { didSet { strip.cover = search } }
+    /// The keys changed what they write to.
+    var turned: () -> Void = {}
 
     init(keys: KeysView, feel: Feel) {
         self.keys = keys
@@ -50,11 +53,14 @@ final class Tools {
     }
 
     private func open(_ tool: Tool?) {
-        let wasBar = strip.open == .bar
+        let tookKeys = takesKeys
+        search = nil
+        strip.superview?.subviews.forEach { if $0 is TonePicker { $0.removeFromSuperview() } }
         strip.open = tool
         strip.question = ""
-        if tool == .bar { keys.page = .math } else if wasBar { keys.page = keys.language }
+        if tool == .bar { keys.page = .math } else if tookKeys { keys.page = keys.language }
         showPanel()
+        turned()
         guard let tool, !isStill else { return }
         strip.hop(tool)
         panel.rise()
@@ -65,7 +71,10 @@ final class Tools {
         panel.clear()
         switch tool {
         case .emoji:
-            let emoji = EmojiPanel(theme: theme) { [weak self] in self?.feel.key(.letter); self?.type($0) }
+            let emoji = EmojiPanel(theme: theme, language: language, search: { [weak self] in self?.startSearch() }) { [weak self] in
+                self?.feel.key(.letter)
+                self?.type($0)
+            }
             panel.show(emoji, middle: emoji.groupButtons, theme: theme, language: language)
         case .snippets:
             panel.show(SnippetsPanel(snippets, theme: theme) { [weak self] snippet in
@@ -85,10 +94,50 @@ final class Tools {
         keys.isHidden = !panel.isHidden
     }
 
+    // MARK: Emoji search
+
+    /// The keys come back, and write in the search field instead of the text.
+    private func startSearch() {
+        feel.key(.other)
+        panel.clear()
+        panel.isHidden = true
+        keys.isHidden = false
+        keys.page = keys.language
+        search = EmojiSearch(theme: theme, language: { [keys] in keys.language }, close: { [weak self] in
+            self?.feel.key(.other)
+            self?.open(nil)
+        }, pick: { [weak self] in
+            self?.feel.key(.letter)
+            self?.typeFound($0)
+        })
+        turned()
+    }
+
+    private func typeFound(_ emoji: String) {
+        Remembered.use(emoji)
+        type(emoji)
+    }
+
+    private func take(_ job: Key.Job, in search: EmojiSearch) -> Bool {
+        switch job {
+        case .type(let letter): search.question += letter
+        case .space: search.question += " "
+        case .delete: search.question = String(search.question.dropLast())
+        case .enter:
+            // The best one, and back to the text.
+            if !search.question.isEmpty, let best = search.results.first { typeFound(best) }
+            open(nil)
+        case .shift: break
+        case .numbers, .letters, .language: return false
+        }
+        return true
+    }
+
     // MARK: The bar
 
-    /// True if the bar was open and the key was for it.
+    /// True if the bar or the search was open and the key was for it.
     func take(_ job: Key.Job) -> Bool {
+        if let search { return take(job, in: search) }
         guard strip.open == .bar else { return false }
         switch job {
         case .type(let letter): strip.question += letter
@@ -103,12 +152,17 @@ final class Tools {
 
     /// The same for holding delete.
     func takeErase(word: Bool) -> Bool {
+        if let search {
+            search.question = word ? "" : String(search.question.dropLast())
+            return true
+        }
         guard strip.open == .bar else { return false }
         strip.question = word ? "" : String(strip.question.dropLast())
         return true
     }
 
-    var isBarOpen: Bool { strip.open == .bar }
+    /// What's typed goes to the bar or the search, not into the text.
+    var takesKeys: Bool { strip.open == .bar || search != nil }
 
     private func takeAnswer() {
         guard case .number(let number)? = Maths.answer(strip.question) else { return }

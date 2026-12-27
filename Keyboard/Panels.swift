@@ -112,11 +112,15 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
     let groupButtons = UIStackView()
     private let groups: [Emoji.Group]
     private let theme: Theme
-    private let pick: (String) -> Void
+    private let isHebrew: Bool
+    private let pick: (String) -> Void, search: () -> Void
+    private var hold: ToneHold?
     private var current = -1
 
-    init(theme: Theme, pick: @escaping (String) -> Void) {
+    init(theme: Theme, language: Page, search: @escaping () -> Void, pick: @escaping (String) -> Void) {
         self.theme = theme
+        isHebrew = language == .hebrew
+        self.search = search
         self.pick = pick
         let recent = Remembered.emoji
         groups = (recent.isEmpty ? [] : [Emoji.Group(name: "Recent", symbol: "clock", all: recent)]) + Emoji.groups
@@ -128,7 +132,8 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
         showsVerticalScrollIndicator = false
         topEdgeEffect.isHidden = true // iOS blurs the first row otherwise
         semanticContentAttribute = .forceLeftToRight
-        register(Cell.self, forCellWithReuseIdentifier: "emoji")
+        register(EmojiCell.self, forCellWithReuseIdentifier: "emoji")
+        register(SearchButton.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "search")
         dataSource = self
         delegate = self
         groupButtons.distribution = .fillEqually
@@ -141,6 +146,10 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
             groupButtons.addArrangedSubview(button)
         }
         mark(0)
+        hold = ToneHold(self, theme: theme, emoji: { [weak self] in self?.shown($0) ?? "" }, pick: { [weak self] in
+            self?.take($0)
+            self?.reloadData()
+        })
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
@@ -148,7 +157,8 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
     private func jump(to group: Int) {
         layoutIfNeeded()
         guard let place = layoutAttributesForItem(at: IndexPath(item: 0, section: group)) else { return }
-        setContentOffset(CGPoint(x: 0, y: min(place.frame.minY, max(contentSize.height - bounds.height, 0))), animated: false)
+        // The first one goes all the way up, to the search field.
+        setContentOffset(CGPoint(x: 0, y: min(group == 0 ? 0 : place.frame.minY, max(contentSize.height - bounds.height, 0))), animated: false)
         mark(group)
     }
 
@@ -167,38 +177,36 @@ final class EmojiPanel: UICollectionView, UICollectionViewDataSource, UICollecti
     func collectionView(_: UICollectionView, numberOfItemsInSection section: Int) -> Int { groups[section].all.count }
 
     func collectionView(_: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
-        let cell = dequeueReusableCell(withReuseIdentifier: "emoji", for: path) as! Cell
-        cell.label.text = groups[path.section].all[path.item]
-        cell.accessibilityLabel = cell.label.text
+        let cell = dequeueReusableCell(withReuseIdentifier: "emoji", for: path) as! EmojiCell
+        cell.show(shown(path), size: 30)
         return cell
+    }
+
+    func collectionView(_: UICollectionView, viewForSupplementaryElementOfKind kind: String, at path: IndexPath) -> UICollectionReusableView {
+        let field = dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "search", for: path) as! SearchButton
+        field.show(theme, isHebrew: isHebrew, open: search)
+        return field
+    }
+
+    func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
+        section == 0 ? CGSize(width: bounds.width, height: 42) : .zero
+    }
+
+    /// The recent ones are kept in the tone they had.
+    private func shown(_ path: IndexPath) -> String {
+        let group = groups[path.section], emoji = group.all[path.item]
+        return group.name == "Recent" ? emoji : Remembered.worn(emoji)
     }
 
     func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, sizeForItemAt _: IndexPath) -> CGSize {
         CGSize(width: (bounds.width / 8).rounded(.down), height: 44)
     }
 
-    func collectionView(_: UICollectionView, didSelectItemAt path: IndexPath) {
-        let emoji = groups[path.section].all[path.item]
-        Remembered.emoji = [emoji] + Remembered.emoji.filter { $0 != emoji }
+    func collectionView(_: UICollectionView, didSelectItemAt path: IndexPath) { take(shown(path)) }
+
+    private func take(_ emoji: String) {
+        Remembered.use(emoji)
         pick(emoji)
-    }
-
-    private final class Cell: UICollectionViewCell {
-        let label = UILabel()
-        override var isHighlighted: Bool { didSet { label.transform = isHighlighted ? CGAffineTransform(scaleX: 1.25, y: 1.25) : .identity } }
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            label.font = .systemFont(ofSize: 30)
-            label.textAlignment = .center
-            label.frame = contentView.bounds
-            label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            contentView.addSubview(label)
-            isAccessibilityElement = true
-            accessibilityTraits = .keyboardKey
-        }
-
-        required init?(coder: NSCoder) { fatalError("Made in code only") }
     }
 }
 

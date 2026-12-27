@@ -47,6 +47,17 @@ final class StripView: UIView {
     var question = "" { didSet { showQuestion() } }
     var choose: (Tool) -> Void = { _ in }
     var takeAnswer: () -> Void = {}
+    /// Something else in place of the whole row, for as long as it's set.
+    var cover: UIView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            row.isHidden = cover != nil
+            guard let cover else { return }
+            cover.frame = bounds
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(cover)
+        }
+    }
 
     private let buttons = Tool.allCases.map { tool in (tool: tool, button: UIButton(type: .custom)) }
     private let line = UILabel()

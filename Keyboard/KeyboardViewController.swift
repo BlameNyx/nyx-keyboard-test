@@ -27,6 +27,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.capitalize()
         }
         tools.erase = { [weak self] in self?.erase(word: false) }
+        tools.turned = { [weak self] in self?.capitalize() }
 
         let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
         for part in [backdrop, strip, keys, panel] {
@@ -133,14 +134,18 @@ final class KeyboardViewController: UIInputViewController {
 
     /// To the right on screen is forward in English and back in Hebrew.
     private func moveCursor(_ steps: Int) {
-        guard !tools.isBarOpen else { return }
+        guard !tools.takesKeys else { return }
         textDocumentProxy.adjustTextPosition(byCharacterOffset: keys.language == .hebrew ? -steps : steps)
     }
 
     /// Shift by itself, where the text field wants it.
     private func capitalize() {
+        if tools.takesKeys {
+            (keys.isReturnOff, keys.shift, lastBefore) = (false, .off, nil)
+            return
+        }
         let text = before
-        keys.isReturnOff = !tools.isBarOpen && textDocumentProxy.enablesReturnKeyAutomatically == true && !textDocumentProxy.hasText
+        keys.isReturnOff = textDocumentProxy.enablesReturnKeyAutomatically == true && !textDocumentProxy.hasText
         guard text != lastBefore, keys.shift != .locked else { return }
         lastBefore = text
         let starts = text.isEmpty || text.hasSuffix("\n")

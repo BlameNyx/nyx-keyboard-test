@@ -164,11 +164,31 @@ final class Checks: XCTestCase {
     private func emoji() {
         func touch(_ x: Double, _ y: Double) { place(x, y).tap(); wait(0.6) }
         tap("Emoji"); shot("22-emoji")
-        touch(397, 660); touch(180, 827); shot("23-group"); touch(84, 703)
+        touch(397, 702); touch(180, 827); shot("23-group"); touch(84, 703)
         shot("24-picked")
         tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
         note("typed-emoji", typed)
         XCTAssertTrue(typed.hasPrefix("😂") && typed.count == 2, typed)
+
+        // Search: tap the first result, then return takes it once more and goes back to the keys.
+        func search(_ word: String, _ name: String) {
+            tap("Emoji"); touch(215, 655)
+            if name == "hebrew" { press("language") }
+            for letter in word { press(String(letter)) }
+            shot("26-search-\(name)")
+        }
+        search("fir", "english"); touch(217, 617); press("return"); wait(0.5)
+        XCTAssertTrue(typed.hasSuffix("🔥🔥"), typed)
+        search("לב", "hebrew"); press("return"); wait(0.5)
+        XCTAssertTrue(typed.hasSuffix("❤️"), typed)
+        search("ררר", "nothing"); place(33, 617).tap(); wait(0.6)
+
+        // Skin tones: hold the waving hand, let go, tap the middle one. It stays that way.
+        tap("Emoji"); touch(144, 827)
+        place(33, 658).press(forDuration: 0.9); shot("27-tones"); touch(166, 627)
+        shot("28-toned"); touch(33, 658)
+        note("typed-search", typed)
+        XCTAssertTrue(typed.hasSuffix("👋🏽👋🏽"), typed)
     }
 
     private func place(_ x: Double, _ y: Double) -> XCUICoordinate {
