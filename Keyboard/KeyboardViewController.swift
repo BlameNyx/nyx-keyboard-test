@@ -29,6 +29,7 @@ final class KeyboardViewController: UIInputViewController {
         keys.slide = { [weak self] in self?.moveCursor($0) }
 
         tools.type = { [weak self] in
+            self?.isWriting = false
             self?.textDocumentProxy.insertText($0)
             self?.lastBefore = nil
             self?.capitalize()
@@ -37,7 +38,7 @@ final class KeyboardViewController: UIInputViewController {
         tools.strip.take = { [weak self] in self?.take($0) }
         tools.strip.takeBack = { [weak self] in self?.takeBack() }
         requestSupplementaryLexicon { [weak self] lexicon in DispatchQueue.main.async { self?.words.learn(lexicon) } }
-        tools.erase = { [weak self] in self?.erase(word: false) }
+        tools.erase = { [weak self] in self?.erase(word: false, isWriting: false) }
         tools.turned = { [weak self] in self?.capitalize() }
 
         let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
@@ -77,6 +78,7 @@ final class KeyboardViewController: UIInputViewController {
         isFixing = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noFixes) ?? false)
         forgetFix()
         isOwnSpace = false
+        isWriting = false
         lastBefore = nil
         capitalize()
         keys.sayLanguage()
@@ -140,14 +142,15 @@ final class KeyboardViewController: UIInputViewController {
             primaryLanguage = keys.language == .hebrew ? "he" : "en-US"
             lastBefore = nil
         }
-        if case .type = job { lastBefore = nil }
+        if case .type = job { lastBefore = nil; isWriting = true }
         capitalize()
     }
 
-    private func erase(word: Bool) {
+    private func erase(word: Bool, isWriting: Bool = true) {
         lastSpace = .distantPast
         if tools.takeErase(word: word) { return }
         isOwnSpace = false
+        self.isWriting = isWriting
         guard word else {
             textDocumentProxy.deleteBackward()
             // Erasing the fixed word itself says no to it.
@@ -193,6 +196,9 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Words
 
     private var isFixing = true
+    /// The last thing was a key. What a snippet or emoji put in stays as it is, and so does text that was there before,
+    /// and the tools stay where they are for the next tap.
+    private var isWriting = false
 
     /// Off in the app, or in a field for something else than writing.
     private var canFix: Bool {
@@ -206,13 +212,13 @@ final class KeyboardViewController: UIInputViewController {
     private func lookAtWord(in text: String) {
         words.isOn = canFix
         let isInside = textDocumentProxy.documentContextAfterInput?.first?.isLetter == true
-        words.look(at: isInside ? "" : Words.word(in: text))
+        words.look(at: isInside || !isWriting ? "" : Words.word(in: text))
     }
 
     /// Before a space, a period and so on.
     private func fixWord() {
         let text = before, word = Words.word(in: text)
-        guard canFix, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
+        guard canFix, isWriting, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
         let found = words.fix(for: word), wasRefused = word == refused
         forgetFix()
         refused = nil

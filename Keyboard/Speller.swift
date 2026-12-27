@@ -166,7 +166,7 @@ final class Speller {
         }
         var seen: Set<String> = [lower, result.fix?.lowercased() ?? ""]
         // While the word is right so far, how it can go on matters more than what it looks like.
-        let offers = (isKnown ? longer.words + near.words.filter { n >= 3 && $0.score > 75 } : (near.words + longer.words).sorted { $0.score > $1.score })
+        let offers = (isKnown ? longer.words.filter { $0.common >= 80 } + near.words.filter { n >= 3 && $0.score > 75 } : (near.words + longer.words).sorted { $0.score > $1.score })
         for offer in offers where result.others.count < 3 {
             let text = Speller.shape(show(offer.codes, offer.flags), like: typed)
             if seen.insert(text.lowercased()).inserted { result.others.append(text) }
@@ -190,7 +190,7 @@ final class Speller {
 
 /// The few best words of a search.
 private struct Best {
-    var words: [(codes: [UInt8], flags: Lexicon.Flags, score: Int)] = []
+    var words: [(codes: [UInt8], flags: Lexicon.Flags, common: Int, score: Int)] = []
     let count: Int
 
     init(_ count: Int) { self.count = count }
@@ -198,7 +198,7 @@ private struct Best {
     mutating func add(_ word: Lexicon.Entry, _ score: Int) {
         if words.count == count, score <= words[count - 1].score { return }
         let at = words.firstIndex { $0.score < score } ?? words.count
-        words.insert((Array(word.codes), word.flags, score), at: at)
+        words.insert((Array(word.codes), word.flags, word.common, score), at: at)
         if words.count > count { words.removeLast() }
     }
 }

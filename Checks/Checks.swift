@@ -189,6 +189,9 @@ final class Checks: XCTestCase {
         tap("Snippets"); shot("25-snippets")
         press("On my way, 10 minutes"); wait(0.5)
         XCTAssertTrue(typed.contains("On my way, 10 minutes"), typed)
+        // The next tap up there is for a tool, not for a word that came in its place.
+        XCTAssertTrue(app.buttons["Themes"].isHittable, "Words cover the tools after a snippet")
+        press("space"); XCTAssertTrue(typed.hasSuffix("On my way, 10 minutes "), typed)
 
         note("typed-tools", typed)
     }
