@@ -1,0 +1,30 @@
+name: TestFlight
+
+# Only by hand, and nothing signed is left behind: this repo and its releases are public.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  testflight:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Sign it and send it to TestFlight
+        run: tools/testflight.sh
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD: ${{ github.run_number }}

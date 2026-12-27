@@ -9,3 +9,4 @@ Payload/
 build-sim/
 shots/
 *.xcresult
+*.p8
