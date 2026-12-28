@@ -44,7 +44,7 @@ final class Peeker: UIView {
         let scale = bounds.height / Self.box.height
         return CGPoint(x: Apple.side + (bounds.width - 2 * Apple.side) * left, y: bounds.height - Self.box.height * scale / 2)
     }
-    private var hidden: CGPoint { CGPoint(x: place.x, y: place.y + bounds.height + 4) }
+    private var ducked: CGPoint { CGPoint(x: place.x, y: place.y + bounds.height + 4) }
 
     private func draw() {
         waiting?.invalidate()
@@ -55,7 +55,7 @@ final class Peeker: UIView {
             let scale = bounds.height / Self.box.height
             body.bounds = CGRect(origin: .zero, size: Self.box)
             body.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-            body.position = isBusy ? hidden : place
+            body.position = isBusy ? ducked : place
             add(Self.head, to: body)
             for eyes in [awake, asleep] { eyes.frame = body.bounds; body.addSublayer(eyes) }
             add(Self.eyes(mood), to: awake)
@@ -87,7 +87,7 @@ final class Peeker: UIView {
 
     private func rise() {
         guard mood != nil else { return }
-        let goal = isBusy ? hidden : place
+        let goal = isBusy ? ducked : place
         if !isStill {
             let move = CASpringAnimation(keyPath: "position")
             move.damping = isBusy ? 30 : 13

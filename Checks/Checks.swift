@@ -354,23 +354,23 @@ final class Checks: XCTestCase {
     /// Puts every theme on and types with it. The film shows how they move.
     private func themes() {
         func openPanel() {
-            if app.buttons["Tools"].exists { app.buttons["Tools"].tap(); wait(0.3) } // after letters the words are there
-            place(371, 617).tap(); wait(0.8)
+            if app.buttons["Tools"].exists { tap("Tools") } // after letters the words are there
+            tap("Themes")
         }
-        func swipe(up: Bool) {
-            place(215, up ? 780 : 660).press(forDuration: 0.05, thenDragTo: place(215, up ? 640 : 800))
-            wait(0.8)
+        /// Scrolls the cards until this one can be tapped.
+        func pick(_ name: String) {
+            let card = app.buttons[name].firstMatch
+            for up in [true, true, true, false, false, false, false] where !card.isHittable {
+                place(215, up ? 780 : 680).press(forDuration: 0.05, thenDragTo: place(215, up ? 680 : 780)); wait(0.6)
+            }
+            tap(name); wait(0.6)
         }
-        let top = 675.0, bottom = 759.0
-        let steps: [(name: String, x: Double, y: Double, swipe: Bool?)] = [
-            ("midnight", 215, top, nil), ("glass", 355, top, nil), ("stage", 75, bottom, nil), ("terminal", 215, bottom, nil), ("sea", 355, bottom, nil),
-            ("neon", 75, bottom, true), ("petals", 215, bottom, nil), ("own", 355, bottom, nil), ("apple", 75, top, false)]
+        let steps = [("midnight", "Midnight Moon"), ("glass", "Clear Glass"), ("stage", "Stage"), ("terminal", "Terminal"), ("sea", "Deep Sea"),
+                     ("neon", "Neon Drive"), ("petals", "Falling Petals"), ("own", "Your own"), ("apple", "Like Apple's")].map { (name: $0.0, title: $0.1) }
         for (i, step) in steps.enumerated() {
             openPanel()
             if i == 0 { shot("60-cards"); wait(2.5) } // the memory is noted after two seconds
-            if let up = step.swipe { swipe(up: up) }
-            if i == 5 { shot("61-more-cards") }
-            place(step.x, step.y).tap(); wait(1)
+            pick(step.title)
             if step.name == "own" {
                 shot("62-colors")
                 place(100, 827).press(forDuration: 0.05, thenDragTo: place(290, 827)); wait(0.8); shot("63-other-color")
