@@ -70,6 +70,7 @@ final class Checks: XCTestCase {
         // Erasing a fix and typing it the same way again says no to it.
         write("תןדה "); for _ in 0 ..< 5 { press("delete") }
         write("תןדה "); XCTAssertTrue(typed.hasSuffix("שלום תןדה "), typed)
+        write("תןדה "); XCTAssertTrue(typed.hasSuffix("תןדה תןדה "), "Saved for good: \(typed)")
         // As fast as it goes: nothing may get lost or fixed halfway.
         press("language")
         for name in ["a", "n", "d", "space"] { key(name)?.tap() }

@@ -53,6 +53,9 @@ struct TestScreen: View {
                 Section("6. What the keyboard's snippets button puts in") {
                     NavigationLink("Snippets") { SnippetsScreen(shelf: shelf) }
                 }
+                Section("Autocorrect") {
+                    NavigationLink("Saved words") { SavedWordsScreen(shelf: shelf) }
+                }
             }
             Section("Word lists") {
                 Text("Common words from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, changed for this keyboard and shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with data from OpenSubtitles, SUBTLEX, Wikipedia, Google Books and others. English spelling from SCOWL by Kevin Atkinson.")

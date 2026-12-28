@@ -92,6 +92,7 @@ final class KeyboardViewController: UIInputViewController {
         let shelf = test()
         feel.wake(shelf)
         tools.wake(shelf)
+        words.wake(shelf)
         isFixing = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noFixes) ?? false)
         isSwiping = !(shelf.flatMap { UserDefaults(suiteName: $0.group) }?.bool(forKey: noSwipes) ?? false)
         forgetFix()
@@ -276,6 +277,8 @@ final class KeyboardViewController: UIInputViewController {
         let found = words.fix(for: word), wasRefused = word == refused
         forgetFix()
         refused = nil
+        // Typed the same way again after its fix was erased: that's a word of theirs.
+        if wasRefused { words.keep(word) }
         guard let fix = found, fix != word, !wasRefused, !isName(word, in: text) else { return }
         replace(word, with: fix)
         fixed = Words.Fix(typed: word, now: fix)
