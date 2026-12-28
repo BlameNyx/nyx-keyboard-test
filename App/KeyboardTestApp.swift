@@ -36,6 +36,11 @@ struct TestScreen: View {
             Section("4. Did the keyboard answer?") {
                 Text(verdict).bold().accessibilityIdentifier("verdict")
             }
+            if let shelf {
+                Section("Your Mac") {
+                    NavigationLink("Pair it, and throw things there") { MacScreen(shelf: shelf) }
+                }
+            }
             if let settings {
                 Section("5. How the keys feel") {
                     Toggle("Sounds", isOn: isOn(noSounds, in: settings, $sounds))
@@ -68,6 +73,9 @@ struct TestScreen: View {
         }
         .onAppear {
             send()
+            #if DEBUG
+            if let shelf, CommandLine.arguments.contains("-madeUpMac") { try? shelf.write("yes", MacLink.madeUp) }
+            #endif
             sounds = settings?.bool(forKey: noSounds) != true
             haptics = settings?.bool(forKey: noHaptics) != true
             kind = settings?.string(forKey: vibration) ?? vibrations[0]

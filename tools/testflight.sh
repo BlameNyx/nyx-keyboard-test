@@ -16,6 +16,7 @@ run xcodebuild -project KeyboardTest.xcodeproj -scheme KeyboardTest -configurati
 # The export signs with the entitlements it finds, and an unsigned archive has none.
 app=$archive/Products/Applications/KeyboardTest.app
 codesign -f -s - --generate-entitlement-der --entitlements Keyboard/Keyboard.entitlements "$app/PlugIns/TestKeyboard.appex"
+codesign -f -s - --generate-entitlement-der --entitlements Share/Share.entitlements "$app/PlugIns/ShareToMac.appex"
 codesign -f -s - --generate-entitlement-der --entitlements App/App.entitlements "$app"
 
 send() { # export: make the signed app here. upload: hand it to TestFlight.
@@ -36,7 +37,7 @@ PLIST
 }
 send export
 unzip -q "$work"/export/*.ipa -d "$work/signed"
-for each in KeyboardTest.app KeyboardTest.app/PlugIns/TestKeyboard.appex; do
+for each in KeyboardTest.app KeyboardTest.app/PlugIns/TestKeyboard.appex KeyboardTest.app/PlugIns/ShareToMac.appex; do
   codesign -d --entitlements - --xml "$work/signed/Payload/$each" 2> /dev/null | grep -q "$group" || { echo "::error::Signing dropped the App Group from $each"; exit 1; }
   echo "$each: signed, App Group kept"
 done

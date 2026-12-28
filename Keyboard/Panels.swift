@@ -428,7 +428,7 @@ final class HueSlider: UIControl {
 }
 
 /// A button with something laid out in it.
-private final class Card: UIControl {
+final class Card: UIControl {
     override var isHighlighted: Bool {
         didSet {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in

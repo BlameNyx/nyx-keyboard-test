@@ -1,5 +1,6 @@
 App/Info.plist
 Keyboard/Info.plist
+Share/Info.plist
 *.xcodeproj
 build/
 .DS_Store

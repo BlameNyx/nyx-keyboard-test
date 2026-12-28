@@ -1,13 +1,14 @@
 import UIKit
 
 enum Tool: CaseIterable {
-    case bar, emoji, snippets, themes
+    case bar, emoji, snippets, mac, themes
 
     var name: String {
         switch self {
         case .bar: "Nyxlight bar"
         case .emoji: "Emoji"
         case .snippets: "Snippets"
+        case .mac: "Mac"
         case .themes: "Themes"
         }
     }
@@ -16,10 +17,11 @@ enum Tool: CaseIterable {
         case .bar: "moon"
         case .emoji: ""
         case .snippets: "bolt"
+        case .mac: "laptopcomputer"
         case .themes: "paintpalette"
         }
         if self == .emoji { return .smiley(22) }
-        return UIImage(systemName: isOpen ? name + ".fill" : name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        return UIImage(systemName: isOpen && self != .mac ? name + ".fill" : name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
     }
 }
 

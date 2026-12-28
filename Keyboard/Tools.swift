@@ -94,6 +94,13 @@ final class Tools {
             panel.layoutIfNeeded()
             themes.showChosen()
             noteMemory()
+        case .mac:
+            let mac = MacPanel(theme: theme, shelf: shelf, hasFullAccess: feel.hasFullAccess, click: { [weak self] in self?.feel.key(.other) }) { [weak self] text in
+                self?.feel.key(.letter)
+                self?.type(text)
+                self?.open(nil)
+            }
+            panel.show(mac, middle: mac.tabs, theme: theme, language: language)
         case .bar, nil: break
         }
         panel.isHidden = tool == nil || tool == .bar

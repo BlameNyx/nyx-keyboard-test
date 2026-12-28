@@ -29,8 +29,11 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: To scan the code on your Mac. Nothing is recorded.
     dependencies:
       - target: TestKeyboard
+        embed: true
+      - target: ShareToMac
         embed: true
     scheme:
       testTargets: [Checks]
@@ -59,6 +62,30 @@ targets:
             PrefersRightToLeft: false
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
+  ShareToMac:
+    type: app-extension
+    platform: iOS
+    sources: [Share, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yhirsh.keyboardtest.share
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Share/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Throw to Mac
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 5
   Checks:
     type: bundle.ui-testing
     platform: iOS
