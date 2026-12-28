@@ -18,7 +18,30 @@ final class Words {
     private var names: [String: String] = [:]
     /// Text replacements from the iPhone's settings, like omw.
     private var shortcuts: [String: String] = [:]
-    private var kept = Set(UserDefaults.standard.stringArray(forKey: "keptWords") ?? [])
+    /// The saved words, and when each was saved. In the keyboard's own storage, so saving works without Full Access.
+    private var saved = Words.load()
+    private var kept: Set<String> { Set(saved.keys) }
+    private var shelf: Shelf?
+
+    private static func load() -> [String: Double] {
+        if let words = UserDefaults.standard.dictionary(forKey: "savedWords") as? [String: Double] { return words }
+        // From before they had a time.
+        return Dictionary((UserDefaults.standard.stringArray(forKey: "keptWords") ?? []).map { ($0, 1) }) { $1 }
+    }
+
+    /// Every time the keyboard comes up: without the ones that were removed in the app.
+    func wake(_ shelf: Shelf?) {
+        self.shelf = shelf
+        guard let shelf else { return }
+        saved = shelf.withoutRemoved(saved)
+        store()
+        last = nil
+    }
+
+    private func store() {
+        UserDefaults.standard.set(saved, forKey: "savedWords")
+        try? shelf?.publish(saved)
+    }
 
     func learn(_ lexicon: UILexicon) {
         for entry in lexicon.entries {
@@ -29,8 +52,8 @@ final class Words {
 
     /// Never fixed again.
     func keep(_ word: String) {
-        kept.insert(word.lowercased())
-        UserDefaults.standard.set(Array(kept), forKey: "keptWords")
+        saved[word.lowercased()] = Date().timeIntervalSince1970
+        store()
         last = nil
     }
 
