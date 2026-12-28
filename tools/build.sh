@@ -10,11 +10,12 @@ if ! xcodebuild -project KeyboardTest.xcodeproj -scheme KeyboardTest -configurat
   exit 1
 fi
 rm -rf Payload out/KeyboardTest.ipa && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/KeyboardTest.app Payload/
-app=Payload/KeyboardTest.app keyboard=Payload/KeyboardTest.app/PlugIns/TestKeyboard.appex
+app=Payload/KeyboardTest.app share=Payload/KeyboardTest.app/PlugIns/ShareToMac.appex keyboard=Payload/KeyboardTest.app/PlugIns/TestKeyboard.appex
 # From the inside out: signing the app seals the keyboard in it.
 codesign -f -s - --generate-entitlement-der --entitlements Keyboard/Keyboard.entitlements "$keyboard"
+codesign -f -s - --generate-entitlement-der --entitlements Share/Share.entitlements "$share"
 codesign -f -s - --generate-entitlement-der --entitlements App/App.entitlements "$app"
-for each in "$keyboard" "$app"; do
+for each in "$keyboard" "$share" "$app"; do
   codesign -d --entitlements - --xml "$each" 2> /dev/null | grep -q group.com.yhirsh.keyboardtest || { echo "::error::No App Group in $each"; exit 1; }
 done
 zip -qry out/KeyboardTest.ipa Payload

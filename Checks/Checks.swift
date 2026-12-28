@@ -192,6 +192,25 @@ final class Checks: XCTestCase {
         tools()
     }
 
+    /// Made-up copies, timers and commands, so this needs no Mac and no mailbox.
+    func testMac() {
+        app.launchArguments = ["-madeUpMac"]
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        tap("Mac"); wait(1); shot("90-mac-copies")
+        press("Good night, see you at 8"); wait(0.5)
+        XCTAssertTrue(typed.contains("Good night, see you at 8"), typed)
+        tap("Mac"); tap("Timers"); shot("91-mac-timers")
+        tap("10 min"); wait(0.5); shot("92-mac-timer-started")
+        XCTAssertTrue(app.buttons["Stop Pasta"].exists)
+        tap("Commands"); shot("93-mac-commands")
+        tap("Mute or unmute"); wait(1.5); shot("94-mac-answer")
+        XCTAssertTrue(app.staticTexts["Muted"].exists)
+        tap("ABC"); press("q"); XCTAssertTrue(typed.hasSuffix("q"), typed)
+        note("typed-mac", typed)
+    }
+
     func testEmoji() {
         guard addKeyboard() else { return }
         app.activate(); wait(1)
