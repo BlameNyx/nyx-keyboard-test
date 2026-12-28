@@ -113,6 +113,41 @@ final class Checks: XCTestCase {
         XCTAssertNotNil(key("q"), "It should open in English after English")
     }
 
+    /// The ones with Nyx and the rain, with everything there is to choose. The pictures are for looking at.
+    func testNyxThemes() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        func openPanel() {
+            if app.buttons["Tools"].exists { tap("Tools") }
+            tap("Themes")
+        }
+        openPanel()
+        for _ in 0 ..< 3 where !app.buttons["3 AM"].firstMatch.isHittable { place(215, 780).press(forDuration: 0.05, thenDragTo: place(215, 660)); wait(0.8) }
+        shot("60-cards")
+        for (name, short) in [("Nyx's Room", "room"), ("3 AM", "lofi"), ("Rainy Window", "rainy")] {
+            tap(name); wait(1); shot("61-\(short)-panel")
+            openPanel(); wait(1.5); shot("62-\(short)-keys") // the panel closed
+            press("h"); press("i"); press("space"); wait(1.5); shot("63-\(short)-typed")
+            openPanel()
+            for i in 0 ..< 2 {
+                let choice = app.buttons["choice\(i)"]
+                guard choice.exists else { continue }
+                let first = choice.label
+                choice.tap(); wait(1); shot("64-\(short)-choice\(i)")
+                XCTAssertNotEqual(app.buttons["choice\(i)"].label, first, "\(name): the choice didn't change")
+            }
+            place(100, 827).press(forDuration: 0.05, thenDragTo: place(150, 827)); wait(1)
+            openPanel(); wait(1); shot("65-\(short)-changed")
+            if short == "room" { wait(8); shot("66-asleep") }
+            openPanel()
+        }
+        openPanel()
+        app.swipeDown(); app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast); wait(1.5)
+        let memory = app.staticTexts["memory"]
+        note("verdict-memory", memory.exists ? memory.label : "hidden")
+    }
+
     /// The test finger can only go straight, so these are words on one line. tools/swipe-test.sh tries the others.
     func testSwipe() {
         guard addKeyboard() else { return }

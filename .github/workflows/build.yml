@@ -5,7 +5,7 @@ on:
     inputs:
       tests:
         description: Which checks to run
-        default: '["testTyping", "testWords", "testSwipe", "testSearchTap", "testLanguage", "testTools", "testEmoji", "testThemes", "testFullAccess"]'
+        default: '["testTyping", "testWords", "testSwipe", "testSearchTap", "testLanguage", "testNyxThemes", "testTools", "testEmoji", "testThemes", "testFullAccess"]'
 
 permissions:
   contents: write
