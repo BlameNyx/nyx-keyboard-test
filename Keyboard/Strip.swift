@@ -64,6 +64,8 @@ final class StripView: UIView {
     /// The word that was just fixed, next to the tools, to put it back.
     var undo: String? { didSet { if undo != oldValue { showOffers() } } }
     var take: (Offer) -> Void = { _ in }
+    /// True when something other than the tools is in the row.
+    var filled: (Bool) -> Void = { _ in }
     var takeBack: () -> Void = {}
 
     struct Offer: Equatable {
@@ -170,6 +172,7 @@ final class StripView: UIView {
         row.isHidden = isOffering || cover != nil
         offerRow.isHidden = !isOffering
         more.tintColor = theme.dim
+        filled(isOffering || cover != nil || undo != nil || open == .bar)
         back.isHidden = undo == nil || open != nil
         if let undo { dress(back, "↩\u{FE0E} " + undo, isMarked: true); back.accessibilityLabel = "Undo \(undo)" }
         guard isOffering, let offers else { return }

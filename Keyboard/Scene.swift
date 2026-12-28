@@ -3,7 +3,7 @@ import UIKit
 /// What moves behind the keys. Core Animation runs all of it outside of our process, so it can't make a key late.
 /// Everything is laid out for the full keyboard; the small cards in the themes panel show the same thing, scaled down.
 final class SceneView: UIView {
-    enum Kind { case none, night, glass, stage, rain, sea, sunset, petals, aurora }
+    enum Kind { case none, night, glass, stage, rain, sea, sunset, petals, aurora, window, room, lofi }
 
     static let size = CGSize(width: Apple.width, height: Apple.height)
 
@@ -59,6 +59,9 @@ final class SceneView: UIView {
         case .sunset: sunset()
         case .petals: petals()
         case .aurora: aurora()
+        case .window: window(rain: theme.picks.first ?? 1)
+        case .room: room(stars: theme.picks.first ?? 1)
+        case .lofi: lofi(isRaining: theme.picks.first != 1)
         }
     }
 
@@ -294,15 +297,197 @@ final class SceneView: UIView {
     }
 
     private func aurora() {
-        let hue = theme.hue
-        func color(_ shift: Double, _ saturation: Double, _ brightness: Double) -> UIColor {
-            UIColor(hue: (hue + shift + 1).truncatingRemainder(dividingBy: 1), saturation: saturation, brightness: brightness, alpha: 1)
-        }
         sky(colors: [color(0, 0.7, 0.1), color(0.04, 0.6, 0.24)])
         for (shift, x, y, r, dx, dy, time) in [(-0.09, 0.15, 0.2, 170.0, 150.0, 60.0, 11.0), (0, 0.6, 0.85, 190, -120, -90, 14), (0.1, 0.95, 0.15, 150, -170, 70, 9)] {
             let cloud = glow(color(shift, 0.65, 0.95), 0.62, r, at: CGPoint(x: w * x, y: h * y))
             loop(cloud, "position", [cloud.position, CGPoint(x: cloud.position.x + dx, y: cloud.position.y + dy), cloud.position], time)
             loop(cloud, "transform.scale", [1.0, 1.3, 0.9, 1.0], time * 0.8)
+        }
+    }
+
+    private func color(_ shift: Double, _ saturation: Double, _ brightness: Double) -> UIColor {
+        UIColor(hue: (theme.hue + shift + 1).truncatingRemainder(dividingBy: 1), saturation: saturation, brightness: brightness, alpha: 1)
+    }
+
+    /// Lights of a city, out of focus behind wet glass. `rain` goes from 0 to 2.
+    private func window(rain: Int) {
+        sky([0x0a1220, 0x16263f, 0x24314f])
+        var dice = Dice(23)
+        for i in 0 ..< 15 {
+            let r = dice.next(16, 44), shade = color([-0.05, 0, 0.05, 0.45][dice.pick(4)], 0.6, 1)
+            let light = CAGradientLayer()
+            // Nearly even, with a soft edge: that's what a lamp looks like when the camera looks at the glass.
+            light.type = .radial
+            light.colors = [0.34, 0.3, 0.38, 0].map { shade.withAlphaComponent($0).cgColor }
+            light.locations = [0, 0.7, 0.88, 1]
+            light.startPoint = CGPoint(x: 0.5, y: 0.5)
+            light.endPoint = CGPoint(x: 1, y: 1)
+            place(light, CGRect(x: dice.next(-10, w) - r, y: dice.next(h * 0.1, h) - r, width: r * 2, height: r * 2))
+            loop(light, "opacity", [1.0, 0.55, 1.0], dice.next(4, 9), from: Double(i))
+        }
+        let drops = picture(bounds.size) { [w, h] pen in
+            for _ in 0 ..< 60 + rain * 45 {
+                let r = dice.next(0.7, 2.6), x = dice.next(0, w), y = dice.next(0, h)
+                pen.setFillColor(UIColor(white: 1, alpha: 0.2).cgColor)
+                pen.fillEllipse(in: CGRect(x: x, y: y, width: r * 2, height: r * 2.3))
+                pen.setFillColor(UIColor(white: 1, alpha: 0.6).cgColor)
+                pen.fillEllipse(in: CGRect(x: x + r * 0.4, y: y + r * 0.3, width: r * 0.6, height: r * 0.6))
+            }
+        }
+        place(drops, bounds)
+        // Drops that run down the glass: they stick, slip, and leave a wet line behind.
+        let runner = draw(CGSize(width: 8, height: 64)) { pen in
+            let fade = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0.3).cgColor] as CFArray
+            pen.saveGState()
+            pen.clip(to: CGRect(x: 2.6, y: 0, width: 2.8, height: 58))
+            if let shade = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: fade, locations: nil) {
+                pen.drawLinearGradient(shade, start: .zero, end: CGPoint(x: 0, y: 58), options: [])
+            }
+            pen.restoreGState()
+            pen.setFillColor(UIColor(white: 1, alpha: 0.5).cgColor)
+            pen.fillEllipse(in: CGRect(x: 1, y: 54, width: 6, height: 9))
+            pen.setFillColor(UIColor(white: 1, alpha: 0.9).cgColor)
+            pen.fillEllipse(in: CGRect(x: 2.4, y: 56, width: 1.8, height: 2.4))
+        }
+        for _ in 0 ..< 5 + rain * 4 {
+            let drop = CALayer(), x = dice.next(0, w), time = dice.next(5, 10) / (1 + Double(rain) * 0.35)
+            drop.contents = runner.cgImage
+            place(drop, CGRect(x: x, y: dice.next(-20, h - 40), width: 8, height: 64))
+            loop(drop, "position.y", [-40, h * 0.18, h * 0.22, h * 0.55, h * 0.6, h + 40], time, times: [0, 0.2, 0.42, 0.6, 0.78, 1], from: dice.next(0, time))
+        }
+        guard !isStill else { return }
+        fall(on: scene, width: w, perSecond: [8, 26, 60][min(rain, 2)], alpha: 0.3)
+        if rain > 1 {
+            let flash = CALayer()
+            flash.backgroundColor = UIColor(hex: 0xdfe8ff).cgColor
+            flash.opacity = 0
+            place(flash, bounds)
+            loop(flash, "opacity", [0.0, 0.0, 0.35, 0.05, 0.25, 0.0], 13, times: [0, 0.9, 0.91, 0.925, 0.935, 1], from: 6, smooth: false)
+        }
+    }
+
+    /// Rain in the air, as thin lines.
+    private func fall(on host: CALayer, width: Double, perSecond: Float, alpha: Double) {
+        let line = picture(CGSize(width: 2, height: 18)) { pen in
+            pen.setFillColor(UIColor(white: 1, alpha: alpha).cgColor)
+            pen.fill(CGRect(x: 0.5, y: 0, width: 1, height: 18))
+        }
+        emit(line, from: CGPoint(x: width / 2, y: -20), on: host, width: width, perSecond: perSecond, lifetime: 1.6) {
+            $0.velocity = 330; $0.velocityRange = 60; $0.emissionLongitude = .pi / 2
+        }
+    }
+
+    /// `amount` goes from 0 to 2. In three sheets that take turns to fade, like the stars of Midnight Moon.
+    private func twinkle(_ amount: Int, below: Double) {
+        var dice = Dice(41)
+        for i in 0 ..< 3 {
+            let sheet = picture(CGSize(width: w, height: below)) { [w] pen in
+                for _ in 0 ..< [9, 26, 64][min(amount, 2)] {
+                    let r = dice.next(0.5, 1.6)
+                    pen.setFillColor(UIColor(white: 1, alpha: dice.next(0.5, 1)).cgColor)
+                    pen.fillEllipse(in: CGRect(x: dice.next(0, w), y: dice.next(0, below), width: r * 2, height: r * 2))
+                }
+            }
+            place(sheet, CGRect(x: 0, y: 0, width: w, height: below))
+            loop(sheet, "opacity", [1.0, 0.25, 1.0], 3.2 + Double(i), from: Double(i) * 1.6)
+        }
+    }
+
+    private func room(stars: Int) {
+        sky(colors: [color(0.02, 0.6, 0.12), color(0, 0.55, 0.26), color(0.06, 0.5, 0.4)])
+        twinkle(stars, below: h)
+        // The window, with the moon in it.
+        let pane = CGRect(x: w * 0.6, y: h * 0.17, width: 142, height: 118), moon = CGPoint(x: pane.midX + 22, y: pane.midY - 8)
+        let halo = glow(UIColor(hex: 0xffe9a8), 0.42, 100, at: moon)
+        loop(halo, "opacity", [1.0, 0.65, 1.0], 5)
+        let frame = picture(pane.size) { [detail] pen in
+            pen.setFillColor(UIColor(hex: 0xffefc0).cgColor)
+            pen.fillEllipse(in: CGRect(x: 71 + 22 - 23, y: 59 - 8 - 23, width: 46, height: 46))
+            pen.setFillColor(UIColor(hex: 0xe6cf95, alpha: 0.6).cgColor)
+            for (x, y, r) in [(84.0, 44.0, 5.0), (101, 58, 6.5), (97, 38, 3)] { pen.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
+            pen.setStrokeColor(UIColor(white: 1, alpha: detail > 1 ? 0.28 : 0.4).cgColor)
+            pen.setLineWidth(4)
+            pen.stroke(CGRect(x: 2, y: 2, width: 138, height: 114))
+            pen.setLineWidth(2.5)
+            pen.strokeLineSegments(between: [CGPoint(x: 71, y: 2), CGPoint(x: 71, y: 116), CGPoint(x: 2, y: 59), CGPoint(x: 140, y: 59)])
+        }
+        place(frame, pane)
+        // String lights, from wall to wall in two arcs.
+        func height(_ x: Double) -> Double {
+            let part = (x / w * 2).truncatingRemainder(dividingBy: 1)
+            return h * 0.6 + 4 * part * (1 - part) * 46
+        }
+        let wire = CAShapeLayer(), path = CGMutablePath()
+        path.move(to: CGPoint(x: 0, y: height(0)))
+        for x in stride(from: 4, through: w, by: 4) { path.addLine(to: CGPoint(x: x, y: height(x))) }
+        wire.path = path
+        wire.fillColor = nil
+        wire.strokeColor = UIColor(white: 1, alpha: 0.3).cgColor
+        wire.lineWidth = 1.2
+        scene.addSublayer(wire)
+        for i in 0 ..< 13 {
+            let x = (Double(i) + 0.5) * w / 13, shade = [UIColor(hex: 0xffdc8a), UIColor(hex: 0xffa6c9), color(0, 0.35, 1)][i % 3]
+            let bulb = glow(shade, 0.95, 17, at: CGPoint(x: x, y: height(x) + 5))
+            loop(bulb, "opacity", [1.0, 0.4, 1.0], 2.8, from: Double(i % 3) * 0.93)
+        }
+    }
+
+    private func lofi(isRaining: Bool) {
+        sky([0x0b0a18, 0x151130, 0x1d1538])
+        var dice = Dice(5)
+        // The city outside.
+        let pane = CALayer()
+        pane.masksToBounds = true
+        pane.cornerRadius = 5
+        place(pane, CGRect(x: w * 0.53, y: h * 0.16, width: 180, height: 126))
+        let city = picture(CGSize(width: 180, height: 126)) { pen in
+            pen.setFillColor(UIColor(hex: 0x27335e).cgColor)
+            pen.fill(CGRect(x: 0, y: 0, width: 180, height: 126))
+            var x = -4.0
+            while x < 180 {
+                let wide = dice.next(18, 34), top = dice.next(34, 82)
+                pen.setFillColor(UIColor(hex: 0x10142c).cgColor)
+                pen.fill(CGRect(x: x, y: top, width: wide, height: 126 - top))
+                for row in 0 ..< Int((126 - top) / 9) {
+                    for column in 0 ..< Int(wide / 7) where dice.next(0, 1) > 0.66 {
+                        pen.setFillColor(UIColor(hex: 0xffd98a, alpha: dice.next(0.5, 0.95)).cgColor)
+                        pen.fill(CGRect(x: x + 3 + Double(column) * 7, y: top + 4 + Double(row) * 9, width: 3, height: 4))
+                    }
+                }
+                x += wide + dice.next(0, 5)
+            }
+        }
+        city.frame = pane.bounds
+        pane.addSublayer(city)
+        if isRaining, !isStill { fall(on: pane, width: 180, perSecond: 34, alpha: 0.5) }
+        let bars = CAShapeLayer(), lines = CGMutablePath()
+        lines.addRoundedRect(in: pane.frame, cornerWidth: 5, cornerHeight: 5)
+        lines.move(to: CGPoint(x: pane.frame.midX, y: pane.frame.minY))
+        lines.addLine(to: CGPoint(x: pane.frame.midX, y: pane.frame.maxY))
+        bars.path = lines
+        bars.fillColor = nil
+        bars.strokeColor = UIColor(hex: 0x3a2f5e).cgColor
+        bars.lineWidth = 4
+        scene.addSublayer(bars)
+        // The monitor, playing something slow.
+        let screen = CGRect(x: w * 0.07, y: h * 0.3, width: 156, height: 96)
+        let shine = glow(theme.accent, 0.5, 170, at: CGPoint(x: screen.midX, y: screen.midY))
+        loop(shine, "opacity", [1.0, 0.72, 0.9, 0.65, 1.0], 5.5)
+        let monitor = CALayer()
+        monitor.backgroundColor = color(0, 0.6, 0.3).cgColor
+        monitor.borderColor = UIColor(hex: 0x0a0815).cgColor
+        monitor.borderWidth = 4
+        monitor.cornerRadius = 7
+        place(monitor, screen)
+        for i in 0 ..< 13 {
+            let bar = CALayer(), tall = dice.next(18, 58)
+            bar.backgroundColor = color(Double(i) * 0.012, 0.4, 1).cgColor
+            bar.cornerRadius = 2
+            bar.anchorPoint = CGPoint(x: 0.5, y: 1)
+            bar.bounds = CGRect(x: 0, y: 0, width: 6, height: tall)
+            bar.position = CGPoint(x: 18 + Double(i) * 10, y: 82)
+            monitor.addSublayer(bar)
+            loop(bar, "transform.scale.y", [1.0, 0.35, 0.8, 0.25, 1.0], dice.next(1.8, 3.2), from: dice.next(0, 2))
         }
     }
 
@@ -394,7 +579,7 @@ final class SceneView: UIView {
         layer.add(move, forKey: key)
     }
 
-    private func emit(_ look: CALayer, from place: CGPoint, perSecond: Float, lifetime: Float, _ change: (CAEmitterCell) -> Void) {
+    private func emit(_ look: CALayer, from place: CGPoint, on host: CALayer? = nil, width: Double? = nil, perSecond: Float, lifetime: Float, _ change: (CAEmitterCell) -> Void) {
         let cell = CAEmitterCell()
         cell.contents = look.contents
         cell.contentsScale = detail
@@ -405,10 +590,10 @@ final class SceneView: UIView {
         let emitter = CAEmitterLayer()
         emitter.emitterShape = .line
         emitter.emitterPosition = place
-        emitter.emitterSize = CGSize(width: w, height: 1)
+        emitter.emitterSize = CGSize(width: width ?? w, height: 1)
         emitter.emitterCells = [cell]
         emitter.beginTime = CACurrentMediaTime()
-        scene.addSublayer(emitter)
+        (host ?? scene).addSublayer(emitter)
     }
 }
 

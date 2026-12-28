@@ -47,6 +47,15 @@ final class Sparks {
         case .petals:
             light(UIColor(hex: 0xffb199), at: center, 70)
             fly(5, from: key, color: UIColor(hex: 0xffc4d2), size: 10, shape: .petal, reach: 40, fall: 44, seconds: 0.95)
+        case .window: // a drop on the glass
+            for (grow, delay) in [(14.0, 0.0), (30, 0.1), (48, 0.2)] { ring(key, UIColor(white: 1, alpha: 0.6), grow: grow, width: 1.4, delay: delay, corner: 20) }
+            light(theme.accent, at: center, 60, alpha: 0.6)
+        case .room:
+            light(theme.accent, at: center, 78)
+            fly(5, from: key, color: UIColor(hex: 0xffe9a8), size: 10, shape: .star, reach: 40, fall: -16, seconds: 0.9)
+        case .lofi:
+            light(theme.accent, at: center, 84)
+            fly(2, from: key, color: theme.accent, size: 6, shape: .dot, reach: 24, fall: -40, seconds: 0.95)
         case .aurora:
             light(theme.accent, at: center, 84)
             for shift in [-0.1, 0, 0.1] {

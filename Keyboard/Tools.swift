@@ -6,6 +6,7 @@ final class Tools {
     let strip = StripView()
     let panel = PanelView()
     let backdrop: Backdrop
+    let peeker = Peeker()
     var type: (String) -> Void = { _ in }
     var erase: () -> Void = {}
 
@@ -31,7 +32,8 @@ final class Tools {
         theme = Remembered.theme
         backdrop = Backdrop(theme)
         sparks = Sparks(under: backdrop.flashes.layer, over: keys.effects.layer)
-        keys.touched = { [sparks] in sparks.hit($0) }
+        keys.touched = { [sparks, peeker] in sparks.hit($0); peeker.hop() }
+        strip.filled = { [peeker] in peeker.isBusy = $0 }
         panel.isHidden = true
         strip.choose = { [weak self] tool in
             guard let self else { return }
@@ -51,6 +53,7 @@ final class Tools {
         isStill = isOff || UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
         backdrop.isStill = isStill
         sparks.isStill = isStill
+        peeker.isStill = isStill
         keys.isStill = isStill
         snippets = shelf?.loadSnippets() ?? Snippet.first
         open(nil)
@@ -86,8 +89,8 @@ final class Tools {
                 self?.open(nil)
             }, theme: theme, language: language)
         case .themes:
-            let themes = ThemesPanel(Theme.all(hue: Remembered.hue), current: theme, isStill: isStill) { [weak self] in self?.wear($0, from: $1) }
-            panel.show(themes, middle: theme.id == "own" ? hueSlider() : nil, theme: theme, language: language)
+            let themes = ThemesPanel(Theme.all, current: theme, isStill: isStill) { [weak self] in self?.wear($0, from: $1) }
+            panel.show(themes, middle: Theme.hues[theme.id] == nil ? nil : tuning(), theme: theme, language: language)
             panel.layoutIfNeeded()
             themes.showChosen()
             noteMemory()
@@ -200,8 +203,41 @@ final class Tools {
         showPanel()
     }
 
+    /// The color, and a button for everything else there is to choose. Each tap goes on to the next one.
+    private func tuning() -> UIView {
+        let id = theme.id
+        let buttons = (Theme.choices[id] ?? []).enumerated().map { i, choice in
+            let button = UIButton(type: .custom)
+            button.setTitle(choice.names[theme.picks[i]], for: .normal)
+            button.setTitleColor(theme.text, for: .normal)
+            button.titleLabel?.font = theme.font(14, .medium)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
+            button.backgroundColor = theme.key
+            button.layer.cornerRadius = theme.corner
+            button.layer.cornerCurve = .continuous
+            button.accessibilityIdentifier = "choice\(i)"
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                feel.key(.other)
+                var picks = Remembered.picks(of: id)
+                picks[i] = (picks[i] + 1) % choice.names.count
+                Remembered.setPicks(picks, of: id)
+                theme = Remembered.theme
+                paint()
+                showPanel()
+            }, for: .touchUpInside)
+            return button
+        }
+        let row = UIStackView(arrangedSubviews: [hueSlider()] + buttons)
+        row.spacing = 6
+        row.distribution = .fillEqually
+        row.semanticContentAttribute = .forceLeftToRight
+        return row
+    }
+
     private func hueSlider() -> UIView {
-        let slider = HueSlider(Remembered.hue)
+        let slider = HueSlider(theme.hue)
         slider.addAction(UIAction { [weak self, weak slider] _ in
             // Everything changes along with the finger, but not on every single step of it.
             guard let self, let slider, Date().timeIntervalSince(lastHue) > 0.08 else { return }
@@ -217,7 +253,7 @@ final class Tools {
     }
 
     private func wear(hue: Double) {
-        Remembered.hue = hue
+        Remembered.setHue(hue, of: theme.id)
         theme = Remembered.theme
         paint()
     }
@@ -225,6 +261,7 @@ final class Tools {
     private func paint(from place: CGPoint? = nil) {
         backdrop.wear(theme, from: place)
         sparks.theme = theme
+        peeker.mood = theme.nyx
         strip.theme = theme
         keys.theme = theme
     }

@@ -4,8 +4,10 @@ import UIKit
 struct Theme {
     let id: String, name: String
     var scene = SceneView.Kind.none
-    /// Only for the one with a color of your own.
+    /// Only for the ones with a color of your own.
     var hue = 0.0
+    /// For the ones with more to choose: what's chosen in each of `Theme.choices`.
+    var picks: [Int] = []
     /// Behind the keys. Nothing means iOS's own background.
     var board: UIColor?
     var key: UIColor, function: UIColor, pressed: UIColor, text: UIColor
@@ -111,19 +113,64 @@ extension Theme {
             popup: shade(0.35, 1), popupText: shade(0.8, 0.15))
     }
 
-    static func all(hue: Double) -> [Theme] { [apple, midnight, glass, stage, terminal, sea, sunset, petals, own(hue)] }
+    /// Dark, with keys in the shade of one color.
+    private static func shaded(_ id: String, _ name: String, _ scene: SceneView.Kind, _ hue: Double, _ picks: [Int], accent: Double? = nil, key: Double, corner: Double) -> Theme {
+        func shade(_ saturation: Double, _ brightness: Double, _ alpha: Double = 1) -> UIColor {
+            UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: alpha)
+        }
+        let light = UIColor(hue: accent ?? hue, saturation: 0.35, brightness: 1, alpha: 1), ink = UIColor(hue: accent ?? hue, saturation: 0.8, brightness: 0.15, alpha: 1)
+        return Theme(
+            id: id, name: name, scene: scene, hue: accent ?? hue, picks: picks, board: shade(0.55, 0.14),
+            key: shade(0.42, 0.42, key), function: shade(0.55, 0.16, key + 0.08), pressed: shade(0.35, 0.75), text: shade(0.03, 1),
+            accent: light, onAccent: ink, panel: shade(0.5, 0.2, 0.9), dim: shade(0.12, 0.88), popup: light, popupText: ink, corner: corner)
+    }
+
+    /// The slider colors the lights of the city.
+    static func rainy(_ hue: Double, _ picks: [Int]) -> Theme { shaded("rainy", "Rainy Window", .window, 0.6, picks, accent: hue, key: 0.6, corner: 11) }
+    static func room(_ hue: Double, _ picks: [Int]) -> Theme { shaded("room", "Nyx's Room", .room, hue, picks, key: 0.62, corner: 12) }
+    /// The slider colors the monitor.
+    static func lofi(_ hue: Double, _ picks: [Int]) -> Theme { shaded("lofi", "3 AM", .lofi, 0.69, picks, accent: hue, key: 0.6, corner: 9) }
+
+    /// Next to the color, for the themes that have more. The first number is what they start with.
+    static let choices: [String: [(start: Int, names: [String])]] = [
+        "rainy": [(1, ["Drizzle", "Rain", "Storm"])],
+        "room": [(1, ["Few stars", "Stars", "All the stars"]), (0, ["Sleepy", "Smug", "Headphones", "No Nyx"])],
+        "lofi": [(0, ["Rain", "Clear night"])],
+    ]
+    /// The color that the ones with a slider start with.
+    static let hues = ["own": 0.55, "rainy": 0.09, "room": 0.73, "lofi": 0.52]
+
+    static var all: [Theme] {
+        func made(_ id: String, _ make: (Double, [Int]) -> Theme) -> Theme { make(Remembered.hue(of: id), Remembered.picks(of: id)) }
+        return [apple, midnight, glass, stage, terminal, sea, sunset, petals, own(Remembered.hue(of: "own")), made("room", room), made("lofi", lofi), made("rainy", rainy)]
+    }
+
+    /// Who looks over the keys.
+    var nyx: Peeker.Mood? {
+        switch scene {
+        case .room: picks.count > 1 ? Peeker.Mood(rawValue: picks[1]) : nil
+        case .lofi: .headphones
+        default: nil
+        }
+    }
 }
 
 /// What this keyboard remembers by itself. It's the keyboard's own storage, so it works without Full Access.
 enum Remembered {
     private static let store = UserDefaults.standard
 
-    static var hue: Double {
-        get { store.object(forKey: "hue") as? Double ?? 0.55 }
-        set { store.set(newValue, forKey: "hue") }
+    /// The first theme with a slider was "own", so its color has the short name.
+    private static func hueKey(_ id: String) -> String { id == "own" ? "hue" : "hue-" + id }
+    static func hue(of id: String) -> Double { store.object(forKey: hueKey(id)) as? Double ?? Theme.hues[id] ?? 0 }
+    static func setHue(_ hue: Double, of id: String) { store.set(hue, forKey: hueKey(id)) }
+
+    static func picks(of id: String) -> [Int] {
+        let all = Theme.choices[id] ?? [], kept = store.array(forKey: "picks-" + id) as? [Int] ?? []
+        return all.enumerated().map { i, choice in kept.indices.contains(i) && choice.names.indices.contains(kept[i]) ? kept[i] : choice.start }
     }
+    static func setPicks(_ picks: [Int], of id: String) { store.set(picks, forKey: "picks-" + id) }
     static var theme: Theme {
-        get { Theme.all(hue: hue).first { $0.id == store.string(forKey: "theme") } ?? .apple }
+        get { Theme.all.first { $0.id == store.string(forKey: "theme") } ?? .apple }
         set { store.set(newValue.id, forKey: "theme") }
     }
     /// The language of the letters when they were last changed with the language key.

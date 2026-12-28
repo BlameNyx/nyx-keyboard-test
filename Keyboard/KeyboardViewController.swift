@@ -47,7 +47,7 @@ final class KeyboardViewController: UIInputViewController {
         tools.turned = { [weak self] in self?.capitalize() }
 
         let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
-        for part in [backdrop, strip, keys, panel] {
+        for part in [backdrop, tools.peeker, strip, keys, panel] {
             part.translatesAutoresizingMaskIntoConstraints = false
             board.addSubview(part)
         }
@@ -72,6 +72,10 @@ final class KeyboardViewController: UIInputViewController {
             strip.trailingAnchor.constraint(equalTo: board.trailingAnchor, constant: -Apple.side),
             strip.heightAnchor.constraint(equalToConstant: Apple.strip - 4),
             underStrip,
+            tools.peeker.topAnchor.constraint(equalTo: board.topAnchor),
+            tools.peeker.leadingAnchor.constraint(equalTo: board.leadingAnchor),
+            tools.peeker.trailingAnchor.constraint(equalTo: board.trailingAnchor),
+            tools.peeker.heightAnchor.constraint(equalToConstant: Apple.strip),
             panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
