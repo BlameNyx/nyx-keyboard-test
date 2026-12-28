@@ -19,6 +19,12 @@ struct Theme {
     var isMono = false
     /// The pop-up is see-through, and `popup` only tints it.
     var blursPopup = false
+    /// Dark letters on a light scene.
+    var isLight: Bool {
+        var white: CGFloat = 1
+        text.getWhite(&white, alpha: nil)
+        return white < 0.5
+    }
     /// Stage: a colored light under every key, from red on the left to pink on the right.
     var hasLights = false
 
@@ -59,10 +65,10 @@ extension Theme {
 
     static let stage = Theme(
         id: "stage", name: "Stage", scene: .stage, board: UIColor(hex: 0x0b0b0b),
-        key: UIColor(hex: 0x1d1c20, alpha: 0.8), function: UIColor(hex: 0x0e0d10, alpha: 0.82), pressed: UIColor(hex: 0x5a5a5a), text: .white,
+        key: UIColor(hex: 0x2a2930, alpha: 0.82), function: UIColor(hex: 0x0e0d10, alpha: 0.82), pressed: UIColor(hex: 0x5a5a5a), text: .white,
         accent: UIColor(hex: 0xffb42e), onAccent: UIColor(hex: 0x1c1200),
         panel: UIColor(hex: 0x1b1b1b, alpha: 0.9), dim: UIColor(hex: 0xc4bfb7),
-        popup: .white, popupText: UIColor(hex: 0x060606), corner: 8, hasLights: true)
+        popup: .white, popupText: UIColor(hex: 0x060606), corner: 8, edge: UIColor(white: 1, alpha: 0.12), hasLights: true)
 
     static let terminal = Theme(
         id: "terminal", name: "Terminal", scene: .rain, board: UIColor(hex: 0x061509),
@@ -120,10 +126,20 @@ enum Remembered {
         get { Theme.all(hue: hue).first { $0.id == store.string(forKey: "theme") } ?? .apple }
         set { store.set(newValue.id, forKey: "theme") }
     }
+    /// The language of the letters when they were last changed with the language key.
+    static var language: Page {
+        get { store.string(forKey: "language") == "he" ? .hebrew : .english }
+        set { store.set(newValue == .hebrew ? "he" : "en", forKey: "language") }
+    }
     /// The newest first.
     static var emoji: [String] {
         get { store.stringArray(forKey: "emoji") ?? [] }
-        set { store.set(Array(newValue.prefix(24)), forKey: "emoji") }
+        set { store.set(Array(newValue.prefix(32)), forKey: "emoji") }
+    }
+    /// A full screen of them, like Apple's: what's missing is filled up with what people send most.
+    static var recent: [String] {
+        let own = emoji, bare = Set(own.map(Tone.bare))
+        return Array((own + EmojiWords.common.filter { !bare.contains(Tone.bare($0)) }.map(worn)).prefix(32))
     }
     /// Moves it to the front, in the tone it has now.
     static func use(_ used: String) { emoji = [used] + emoji.filter { Tone.bare($0) != Tone.bare(used) } }

@@ -33,6 +33,8 @@ final class KeyboardViewController: UIInputViewController {
         keys.slide = { [weak self] in self?.moveCursor($0) }
 
         tools.type = { [weak self] in
+            self?.forgetSwipe()
+            self?.isWriting = false
             self?.textDocumentProxy.insertText($0)
             self?.lastBefore = nil
             self?.capitalize()
@@ -41,7 +43,7 @@ final class KeyboardViewController: UIInputViewController {
         tools.strip.take = { [weak self] in self?.take($0) }
         tools.strip.takeBack = { [weak self] in self?.takeBack() }
         requestSupplementaryLexicon { [weak self] lexicon in DispatchQueue.main.async { self?.words.learn(lexicon) } }
-        tools.erase = { [weak self] in self?.erase(word: false) }
+        tools.erase = { [weak self] in self?.erase(word: false, isWriting: false) }
         tools.turned = { [weak self] in self?.capitalize() }
 
         let strip = tools.strip, panel = tools.panel, backdrop = tools.backdrop
@@ -51,6 +53,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         let height = board.heightAnchor.constraint(equalToConstant: Apple.height)
         height.priority = .required - 1
+        // The emoji cover the strip too.
+        let underStrip = panel.topAnchor.constraint(equalTo: strip.bottomAnchor), top = panel.topAnchor.constraint(equalTo: board.topAnchor)
+        tools.resize = {
+            height.constant = $0
+            let isTall = $0 > Apple.height
+            (isTall ? underStrip : top).isActive = false
+            (isTall ? top : underStrip).isActive = true
+        }
         NSLayoutConstraint.activate([
             height,
             keys.topAnchor.constraint(equalTo: board.topAnchor),
@@ -61,7 +71,7 @@ final class KeyboardViewController: UIInputViewController {
             strip.leadingAnchor.constraint(equalTo: board.leadingAnchor, constant: Apple.side),
             strip.trailingAnchor.constraint(equalTo: board.trailingAnchor, constant: -Apple.side),
             strip.heightAnchor.constraint(equalToConstant: Apple.strip - 4),
-            panel.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            underStrip,
             panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
@@ -83,7 +93,8 @@ final class KeyboardViewController: UIInputViewController {
         forgetFix()
         swiped = nil
         isOwnSpace = false
-        lastBefore = nil
+        isWriting = false
+        speak(needsLatin ? .english : Remembered.language)
         capitalize()
         keys.sayLanguage()
     }
@@ -96,7 +107,13 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        tools.textMoved()
         capitalize()
+    }
+
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        tools.textMoved()
     }
 
     // MARK: Typing
@@ -116,6 +133,8 @@ final class KeyboardViewController: UIInputViewController {
                 if wasOwnSpace, before.hasSuffix(" ") { textDocumentProxy.deleteBackward() } else { fixWord() }
             }
             textDocumentProxy.insertText(keys.page == .english && keys.shift != .off ? letter.uppercased() : letter)
+            // For I'm and don't: an apostrophe goes right back to the letters.
+            if letter == "'", keys.page.isSigns, keys.language == .english { keys.page = .english }
         case .space:
             if wasOwnSpace, before.hasSuffix(" ") { break }
             fixWord()
@@ -127,12 +146,12 @@ final class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.insertText(" ")
                 lastSpace = Date()
             }
-            if keys.page == .numbers { keys.page = keys.language }
+            if keys.page.isSigns { keys.page = keys.language }
         case .enter:
             guard !keys.isReturnOff else { return }
             fixWord()
             textDocumentProxy.insertText("\n")
-            if keys.page == .numbers { keys.page = keys.language }
+            if keys.page.isSigns { keys.page = keys.language }
         case .delete: textDocumentProxy.deleteBackward()
         case .shift:
             let isDouble = Date().timeIntervalSince(lastShift) < 0.35
@@ -140,21 +159,36 @@ final class KeyboardViewController: UIInputViewController {
             keys.shift = isDouble ? .locked : keys.shift == .off ? .on : .off
             return
         case .numbers: keys.page = .numbers
+        case .symbols: keys.page = .symbols
         case .letters: keys.page = keys.language
         case .language:
-            keys.language = keys.language == .english ? .hebrew : .english
-            keys.page = keys.language
-            primaryLanguage = keys.language == .hebrew ? "he" : "en-US"
-            lastBefore = nil
+            speak(keys.language == .english ? .hebrew : .english)
+            Remembered.language = keys.language
         }
-        if case .type = job { lastBefore = nil }
+        if case .type = job { lastBefore = nil; isWriting = true }
         capitalize()
     }
 
-    private func erase(word: Bool) {
+    private func speak(_ language: Page) {
+        keys.language = language
+        keys.page = language
+        primaryLanguage = language == .hebrew ? "he" : "en-US"
+        lastBefore = nil
+    }
+
+    /// An address or a user name, for example. That opens in English without changing what's remembered.
+    private var needsLatin: Bool {
+        switch textDocumentProxy.keyboardType ?? .default {
+        case .emailAddress, .URL, .asciiCapable: true
+        default: false
+        }
+    }
+
+    private func erase(word: Bool, isWriting: Bool = true) {
         lastSpace = .distantPast
         if tools.takeErase(word: word) { return }
         isOwnSpace = false
+        self.isWriting = isWriting
         // Right after a swipe, delete takes back all of it.
         if let last = swiped, before.hasSuffix(last.word + last.tail) {
             forgetSwipe()
@@ -210,6 +244,9 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Words
 
     private var isFixing = true
+    /// The last thing was a key. What a snippet or emoji put in stays as it is, and so does text that was there before,
+    /// and the tools stay where they are for the next tap.
+    private var isWriting = false
 
     /// Off in the app, or in a field for something else than writing.
     private var canFix: Bool { isFixing && textDocumentProxy.autocorrectionType != .no && isForWriting }
@@ -225,13 +262,13 @@ final class KeyboardViewController: UIInputViewController {
     private func lookAtWord(in text: String) {
         words.isOn = canFix
         let isInside = textDocumentProxy.documentContextAfterInput?.first?.isLetter == true
-        words.look(at: isInside ? "" : Words.word(in: text))
+        words.look(at: isInside || !isWriting ? "" : Words.word(in: text))
     }
 
     /// Before a space, a period and so on.
     private func fixWord() {
         let text = before, word = Words.word(in: text)
-        guard canFix, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
+        guard canFix, isWriting, !word.isEmpty, textDocumentProxy.documentContextAfterInput?.first?.isLetter != true else { return }
         let found = words.fix(for: word), wasRefused = word == refused
         forgetFix()
         refused = nil
@@ -338,6 +375,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let word = found.first else { return false }
         lastSpace = .distantPast
         fixWord() // the one before, if it was typed
+        isWriting = false
         if let last = before.last, last.isLetter || last.isNumber || ".,?!:;)".contains(last) { textDocumentProxy.insertText(" ") }
         let next = textDocumentProxy.documentContextAfterInput?.first
         let tail = next.map { $0.isWhitespace || $0.isPunctuation } == true ? "" : " "

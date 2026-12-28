@@ -96,8 +96,9 @@ final class Words {
     private func swiper(isHebrew: Bool) -> Swiper? {
         if let ready = swipers[isHebrew] { return ready }
         guard let speller = speller(isHebrew: isHebrew) else { return nil }
+        let page = isHebrew ? Page.hebrew : .english
         var keys: [Character: Swiper.Place] = [:]
-        for key in (isHebrew ? Page.hebrew : .english).keys {
+        for key in page.keys(in: page) {
             if case .type(let letter) = key.job { keys[Character(letter)] = Swiper.Place(Float(key.frame.midX / Apple.step), Float(key.frame.midY / Apple.step)) }
         }
         swipers[isHebrew] = Swiper(speller.lexicon, keys: keys)

@@ -412,8 +412,8 @@ final class SceneView: UIView {
     }
 }
 
-/// The scene behind the keys, with the flashes from the keys on top. iOS keeps its own gray around the keyboard,
-/// so it's a card with round corners.
+/// The scene behind the keys, with the flashes from the keys on top. The gray above and below belongs to iOS, and it lets
+/// no keyboard draw there, so the scene fades into it.
 final class Backdrop: UIView {
     let flashes = UIView()
     private(set) var scene: SceneView
@@ -423,25 +423,57 @@ final class Backdrop: UIView {
         scene = SceneView(theme)
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        layer.cornerRadius = 16
-        layer.cornerCurve = .continuous
         layer.masksToBounds = true
-        for part in [scene, flashes] {
-            part.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            addSubview(part)
-        }
+        layer.cornerCurve = .continuous
+        flashes.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        for part in [scene, flashes] { addSubview(part) }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.fade() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fit(scene)
+        fade()
+    }
+
+    /// The scene keeps its size and only grows with the taller emoji panel, because another size would start it over.
+    private func fit(_ scene: SceneView) {
+        guard bounds.height > 0 else { return }
+        let k = max(bounds.height / Apple.height, 1)
+        scene.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: Apple.height)
+        scene.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        scene.transform = CGAffineTransform(scaleX: k, y: k)
+    }
+
+    private func fade() {
+        guard scene.theme.scene != .none, bounds.height > 0 else { layer.mask = nil; return }
+        // A long fade needs a gray that the letters can be read on too: a dark theme on a dark iPhone.
+        let isAlike = scene.theme.isLight == (traitCollection.userInterfaceStyle != .dark)
+        // A light theme on a dark iPhone stays a card instead, with round corners and soft edges.
+        layer.cornerRadius = isAlike ? 0 : 20
+        let reach = (isAlike ? 32 : 15) / bounds.height
+        let mask = layer.mask as? CAGradientLayer ?? CAGradientLayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.frame = bounds
+        // Slow at both ends, so that there is no line where it starts.
+        let steps = [(0.0, 0.0), (0.25, 0.1), (0.5, 0.42), (0.75, 0.82), (1, 1)]
+        mask.colors = (steps + steps.reversed()).map { UIColor(white: 0, alpha: $0.1).cgColor }
+        mask.locations = (steps.map { $0.0 * reach } + steps.reversed().map { 1 - $0.0 * reach }).map { NSNumber(value: $0) }
+        layer.mask = mask
+        CATransaction.commit()
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
 
     /// The new scene opens in a circle from where the finger was.
     func wear(_ theme: Theme, from point: CGPoint?) {
-        guard let point, !isStill, bounds.width > 0 else { scene.theme = theme; return }
+        guard let point, !isStill, bounds.width > 0 else { scene.theme = theme; fade(); return }
         let old = scene
         scene = SceneView(theme)
-        scene.frame = bounds
-        scene.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        fit(scene)
         insertSubview(scene, belowSubview: flashes)
+        fade()
         let far = hypot(max(point.x, bounds.width - point.x), max(point.y, bounds.height - point.y))
         func circle(_ r: Double) -> CGPath { CGPath(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2), transform: nil) }
         let hole = CAShapeLayer()

@@ -15,7 +15,7 @@ final class Speller {
     private let isHebrew: Bool
     /// What it costs to have hit one letter instead of another.
     private var swap: [[Int]]
-    private let hyphen: UInt8
+    private let hyphen: UInt8, quote: UInt8
     private static let none = 10_000
 
     init(_ lexicon: Lexicon, isHebrew: Bool) {
@@ -24,6 +24,7 @@ final class Speller {
         self.lexicon = lexicon
         self.isHebrew = isHebrew
         hyphen = lexicon.encode("'")![0]
+        quote = isHebrew ? lexicon.encode("\"")![0] : 0 // no letter has 0
         var place: [UInt8: (x: Double, y: Double)] = [:]
         for (y, row) in rows.enumerated() {
             for (x, letter) in row.0.enumerated() { place[lexicon.encode(String(letter))![0]] = (row.1 + Double(x), Double(y) * 1.32) }
@@ -147,8 +148,9 @@ final class Speller {
         // How likely is it that this was meant just as it is?
         let isOwn = own.contains(lower)
         // A Hebrew word can't end like that.
-        let isUnfinished = isHebrew && n >= 3 && "כמנצ".contains(lower.last!)
-        let isKnown = isOwn || Speller.slang.contains(lower) || !isUnfinished && ( exact?.flags.contains(.sure) == true || glued >= 110)
+        let isShort = isHebrew && codes.dropLast().contains(quote) // אח״כ
+        let isUnfinished = isHebrew && n >= 3 && !isShort && "כמנצ".contains(lower.last!)
+        let isKnown = isOwn || Speller.slang.contains(lower) || !isUnfinished && (isShort || exact.map { $0.flags.contains(.sure) || $0.common >= 90 } == true || glued >= 110)
         let isDrawnOut = n >= 3 && codes.suffix(3).allSatisfy { $0 == codes[n - 1] } // heyyy
         // The lists come from what people really type, so they hold the usual typos too. In English a dictionary tells those apart,
         // in Hebrew a rare word may well be right, so there it takes a much better one to replace it.
@@ -166,7 +168,7 @@ final class Speller {
         }
         var seen: Set<String> = [lower, result.fix?.lowercased() ?? ""]
         // While the word is right so far, how it can go on matters more than what it looks like.
-        let offers = (isKnown ? longer.words + near.words.filter { n >= 3 && $0.score > 75 } : (near.words + longer.words).sorted { $0.score > $1.score })
+        let offers = (isKnown ? longer.words.filter { $0.common >= 80 } + near.words.filter { n >= 3 && $0.score > 75 } : (near.words + longer.words).sorted { $0.score > $1.score })
         for offer in offers where result.others.count < 3 {
             let text = Speller.shape(show(offer.codes, offer.flags), like: typed)
             if seen.insert(text.lowercased()).inserted { result.others.append(text) }
@@ -190,7 +192,7 @@ final class Speller {
 
 /// The few best words of a search.
 private struct Best {
-    var words: [(codes: [UInt8], flags: Lexicon.Flags, score: Int)] = []
+    var words: [(codes: [UInt8], flags: Lexicon.Flags, common: Int, score: Int)] = []
     let count: Int
 
     init(_ count: Int) { self.count = count }
@@ -198,7 +200,7 @@ private struct Best {
     mutating func add(_ word: Lexicon.Entry, _ score: Int) {
         if words.count == count, score <= words[count - 1].score { return }
         let at = words.firstIndex { $0.score < score } ?? words.count
-        words.insert((Array(word.codes), word.flags, score), at: at)
+        words.insert((Array(word.codes), word.flags, word.common, score), at: at)
         if words.count > count { words.removeLast() }
     }
 }

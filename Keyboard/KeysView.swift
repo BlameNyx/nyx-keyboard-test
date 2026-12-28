@@ -72,13 +72,13 @@ final class KeysView: UIView {
     private func rebuild() {
         letGo()
         keys.forEach { $0.view.removeFromSuperview() }
-        keys = page.keys.map { key in
+        keys = page.keys(in: language).map { key in
             let view = face(key.job)
             view.backgroundColor = fill(key.job)
             view.layer.cornerRadius = theme.corner
             view.layer.borderWidth = theme.edge == nil ? 0 : 1
             view.layer.borderColor = theme.edge?.cgColor
-            if theme.hasLights, case .type = key.job { addLight(to: view, at: key.frame.midX) }
+            if theme.hasLights, hasLight(key.job) { addLight(to: view, at: key.frame.midX) }
             view.layer.cornerCurve = .continuous
             view.isUserInteractionEnabled = false
             insertSubview(view, belowSubview: effects)
@@ -107,6 +107,11 @@ final class KeysView: UIView {
         }
     }
 
+    private func hasLight(_ job: Key.Job) -> Bool {
+        if case .type = job { return true }
+        return job == .space
+    }
+
     /// A colored line at the bottom of the key.
     private func addLight(to view: UIView, at x: Double) {
         let light = UIView()
@@ -128,7 +133,11 @@ final class KeysView: UIView {
         light.layer.add(pulse, forKey: "pulse")
     }
 
-    private func title(_ letter: String) -> String { page == .english && shift != .off ? letter.uppercased() : letter }
+    private func title(_ letter: String) -> String {
+        // Apple's keys show the slanted ones. What gets typed is the plain one, and iOS bends it where the text field wants that.
+        if page.isSigns { return ["\"": "”", "'": "’"][letter] ?? letter }
+        return page == .english && shift != .off ? letter.uppercased() : letter
+    }
 
     /// Shift only changes what the keys say, so they stay where they are.
     private func retitle() {
@@ -172,6 +181,7 @@ final class KeysView: UIView {
         case .shift: return symbol("shift", "shift")
         case .delete: return symbol(hebrew ? "delete.right" : "delete.left", "delete")
         case .numbers: return text("123", 18)
+        case .symbols: return text("#+=", 14)
         case .letters: return text(hebrew ? "אבג" : "ABC", 18)
         case .language: return text(hebrew ? "EN" : "עב", 18, "language")
         case .space:
@@ -278,7 +288,7 @@ final class KeysView: UIView {
                 held[touch]?.done = true
                 erase(false)
                 startErasing()
-            case .numbers, .letters:
+            case .numbers, .symbols, .letters:
                 press(job) // Makes new keys, so this finger has to be put on one of them again.
                 if let new = nearest(touch.location(in: self)) {
                     held[touch] = Hold(index: new, done: true, isFromNumbersKey: job == .numbers)

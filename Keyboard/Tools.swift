@@ -17,9 +17,13 @@ final class Tools {
     private var isStill = false
     private var shelf: Shelf?
     private var lastHue = Date.distantPast
+    /// When the search last did something that makes iOS report a change in the text.
+    private var lastOwn = Date.distantPast
     private var search: EmojiSearch? { didSet { strip.cover = search } }
     /// The keys changed what they write to.
     var turned: () -> Void = {}
+    /// How tall the keyboard should be now.
+    var resize: (Double) -> Void = { _ in }
 
     init(keys: KeysView, feel: Feel) {
         self.keys = keys
@@ -71,11 +75,10 @@ final class Tools {
         panel.clear()
         switch tool {
         case .emoji:
-            let emoji = EmojiPanel(theme: theme, language: language, search: { [weak self] in self?.startSearch() }) { [weak self] in
+            panel.fill(EmojiPanel(theme: theme, language: language, close: panel.close, erase: panel.erase, search: { [weak self] in self?.startSearch() }) { [weak self] in
                 self?.feel.key(.letter)
                 self?.type($0)
-            }
-            panel.show(emoji, middle: emoji.groupButtons, theme: theme, language: language)
+            })
         case .snippets:
             panel.show(SnippetsPanel(snippets, theme: theme) { [weak self] snippet in
                 self?.feel.key(.letter)
@@ -92,6 +95,13 @@ final class Tools {
         }
         panel.isHidden = tool == nil || tool == .bar
         keys.isHidden = !panel.isHidden
+        setTall(tool == .emoji)
+    }
+
+    /// Emoji get the whole keyboard and a bit more, like Apple's.
+    private func setTall(_ isTall: Bool) {
+        strip.isHidden = isTall
+        resize(isTall ? Apple.emojiHeight : Apple.height)
     }
 
     // MARK: Emoji search
@@ -103,6 +113,8 @@ final class Tools {
         panel.isHidden = true
         keys.isHidden = false
         keys.page = keys.language
+        setTall(false)
+        lastOwn = Date()
         search = EmojiSearch(theme: theme, language: { [keys] in keys.language }, close: { [weak self] in
             self?.feel.key(.other)
             self?.open(nil)
@@ -115,7 +127,14 @@ final class Tools {
 
     private func typeFound(_ emoji: String) {
         Remembered.use(emoji)
+        lastOwn = Date()
         type(emoji)
+    }
+
+    /// iOS says that the text or the cursor changed. If that wasn't the search itself, the person tapped the text and wants to type there.
+    func textMoved() {
+        guard search != nil, Date().timeIntervalSince(lastOwn) > 0.7 else { return }
+        open(nil)
     }
 
     private func take(_ job: Key.Job, in search: EmojiSearch) -> Bool {
@@ -128,7 +147,7 @@ final class Tools {
             if !search.question.isEmpty, let best = search.results.first { typeFound(best) }
             open(nil)
         case .shift: break
-        case .numbers, .letters, .language: return false
+        case .numbers, .symbols, .letters, .language: return false
         }
         return true
     }
@@ -145,7 +164,7 @@ final class Tools {
         case .delete: strip.question = String(strip.question.dropLast())
         case .enter: takeAnswer()
         case .numbers: keys.page = .math
-        case .shift, .letters, .language: return false
+        case .shift, .symbols, .letters, .language: return false
         }
         return true
     }

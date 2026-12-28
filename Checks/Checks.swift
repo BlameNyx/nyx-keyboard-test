@@ -76,6 +76,42 @@ final class Checks: XCTestCase {
         note("typed-words", typed); XCTAssertTrue(typed.hasSuffix(" and "), typed)
     }
 
+    /// With emoji search open, a tap on the text goes back to typing there.
+    func testSearchTap() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        for key in ["h", "i", "space"] { press(key) }
+        wait(1.2) // until the tools are back
+        for (name, x) in [("moved", 0.02), ("same place", 0.9), ("same place again", 0.9)] {
+            if app.buttons["Tools"].exists { tap("Tools") }
+            tap("Emoji"); tap("Search emoji"); wait(1)
+            XCTAssertTrue(app.buttons["Close search"].exists, "The search didn't open")
+            press("f"); wait(1)
+            app.textFields["field"].coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap(); wait(1)
+            let isOpen = app.buttons["Close search"].exists
+            note("typed-search-\(name)", isOpen ? "still in the search" : "back to typing"); shot("95-\(name)")
+            XCTAssertFalse(isOpen, "\(name): the search stayed open")
+            if isOpen { tap("Close search") }
+        }
+        press("u"); XCTAssertTrue(typed.contains("u"), typed)
+    }
+
+    /// Closed in Hebrew, it opens in Hebrew, also in a new process.
+    func testLanguage() {
+        guard addKeyboard() else { return }
+        app.activate(); wait(1)
+        openKeyboard()
+        press("language"); wait(0.5)
+        for turn in ["again", "and again"] {
+            app.terminate(); wait(2); app.launch(); wait(1); openKeyboard(); wait(1)
+            shot("96-\(turn)")
+            XCTAssertNotNil(key("ש"), "It opened in English \(turn)")
+        }
+        press("language"); app.terminate(); wait(2); app.launch(); wait(1); openKeyboard(); wait(1)
+        XCTAssertNotNil(key("q"), "It should open in English after English")
+    }
+
     /// The test finger can only go straight, so these are words on one line. tools/swipe-test.sh tries the others.
     func testSwipe() {
         guard addKeyboard() else { return }
@@ -204,7 +240,7 @@ final class Checks: XCTestCase {
         shot("06-english")
         press("language"); wait(0.7); shot("07-hebrew")
         for key in ["ש", "ל", "ו", "ם"] { press(key) }
-        press("123"); wait(0.7); shot("08-numbers")
+        press("123"); wait(0.7); shot("08-numbers"); press("#+="); wait(0.7); shot("08-symbols"); press("123")
         note("typed", typed)
     }
 
@@ -226,37 +262,51 @@ final class Checks: XCTestCase {
         tap("Snippets"); shot("25-snippets")
         press("On my way, 10 minutes"); wait(0.5)
         XCTAssertTrue(typed.contains("On my way, 10 minutes"), typed)
+        // The next tap up there is for a tool, not for a word that came in its place.
+        XCTAssertTrue(app.buttons["Themes"].isHittable, "Words cover the tools after a snippet")
+        press("space"); XCTAssertTrue(typed.hasSuffix("On my way, 10 minutes "), typed)
 
+        // The signs: money by language, a second page, and space goes back to the letters.
+        press("123"); wait(0.5); shot("26-numbers"); XCTAssertNotNil(key("$"))
+        press("#+="); wait(0.5); shot("27-symbols"); press("€"); press("space"); wait(0.3)
+        XCTAssertTrue(typed.hasSuffix("€ "), typed)
+        XCTAssertNotNil(key("q"), "Space should go back to the letters")
         note("typed-tools", typed)
     }
 
     /// By place, because the test goes through every emoji there is when it looks for one by name.
     private func emoji() {
         func touch(_ x: Double, _ y: Double) { place(x, y).tap(); wait(0.6) }
+        // The panel is taller than the keys: the search field at 577, the rows from 623 on, the groups at 844.
+        func close() { touch(28, 844) }
         tap("Emoji"); shot("22-emoji")
-        touch(397, 702); touch(180, 827); shot("23-group"); touch(84, 703)
-        shot("24-picked")
-        tap("Emoji"); tap("Emoji"); shot("25-recent"); tap("Emoji")
+        touch(34, 623); touch(179, 844); shot("23-group"); touch(88, 677)
+        shot("24-picked"); close()
+        tap("Emoji"); shot("25-recent"); close()
         note("typed-emoji", typed)
         XCTAssertTrue(typed.hasPrefix("😂") && typed.count == 2, typed)
 
         // Search: tap the first result, then return takes it once more and goes back to the keys.
         func search(_ word: String, _ name: String) {
-            tap("Emoji"); touch(215, 655)
-            if name == "hebrew" { press("language") }
+            tap("Emoji"); touch(215, 577)
+            if name == "hebrew" || name == "tones" { press("language") } // there and back
             for letter in word { press(String(letter)) }
             shot("26-search-\(name)")
         }
         search("fir", "english"); touch(217, 617); press("return"); wait(0.5)
         XCTAssertTrue(typed.hasSuffix("🔥🔥"), typed)
+        // More results than fit: they slide sideways. Compare the two pictures.
+        search("heart", "many"); place(380, 617).press(forDuration: 0.05, thenDragTo: place(230, 617)); wait(0.8); shot("26-search-many-slid")
+        press("return"); wait(0.5)
         search("לב", "hebrew"); press("return"); wait(0.5)
         XCTAssertTrue(typed.hasSuffix("❤️"), typed)
         search("קרר", "nothing"); place(33, 617).tap(); wait(0.6)
 
         // Skin tones: hold the waving hand, let go, tap the middle one. It stays that way.
-        tap("Emoji"); touch(144, 827)
-        place(33, 658).press(forDuration: 0.9); shot("27-tones"); touch(166, 627)
-        shot("28-toned"); touch(33, 658)
+        search("wav", "tones")
+        place(217, 617).press(forDuration: 0.9); shot("27-tones"); touch(239, 662)
+        press("return"); wait(0.5)
+        tap("Emoji"); shot("28-toned"); touch(34, 623); close()
         note("typed-search", typed)
         XCTAssertTrue(typed.hasSuffix("👋🏽👋🏽"), typed)
     }
